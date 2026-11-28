@@ -33,6 +33,17 @@ function send(res, code, data, headers = {}) {
 }
 class HttpError extends Error { constructor(code, msg) { super(msg); this.status = code; } }
 function readBody(req) {
+  // Na Vercel o corpo pode ja vir lido em req.body
+  let b;
+  try { b = req.body; } catch { b = undefined; }
+  if (b !== undefined && b !== null) {
+    if (Buffer.isBuffer(b) || typeof b === 'string') {
+      const raw = b.toString('utf8');
+      if (!raw) return Promise.resolve({});
+      try { return Promise.resolve(JSON.parse(raw)); } catch { try { return Promise.resolve(formToObject(raw)); } catch { return Promise.resolve({ raw }); } }
+    }
+    if (typeof b === 'object') return Promise.resolve(b);
+  }
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', (c) => { size += c.length; if (size > 5e6) { reject(new HttpError(413, 'Payload muito grande')); req.destroy(); } else chunks.push(c); });
@@ -63,25 +74,25 @@ function formToObject(raw) {
 function cookies(req) {
   return Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
 }
-function currentUser(req) {
+async function currentUser(req) {
   const t = cookies(req).sid;
   if (!t) return null;
-  const s = db.prepare('SELECT u.id, u.name, u.email, u.api_token, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?').get(t);
+  const s = await db.prepare('SELECT u.id, u.name, u.email, u.api_token, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?').get(t);
   if (!s || s.expires < Date.now()) return null;
   return s;
 }
-function baseUrl(req, userId) {
-  const s = userId ? getSettings(userId) : {};
+async function baseUrl(req, userId) {
+  const s = userId ? await getSettings(userId) : {};
   if (s.public_url) return s.public_url.replace(/\/+$/, '');
   const proto = req.headers['x-forwarded-proto'] || 'http';
   return `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 }
-function localToday(userId) {
-  const off = Number(getSettings(userId).tz_offset) || -3;
+async function localToday(userId) {
+  const off = Number((await getSettings(userId)).tz_offset) || -3;
   return new Date(Date.now() + off * 3600e3).toISOString().slice(0, 10);
 }
-function period(q, userId) {
-  const today = localToday(userId);
+async function period(q, userId) {
+  const today = await localToday(userId);
   const re = /^\d{4}-\d{2}-\d{2}$/;
   const from = re.test(q.get('from') || '') ? q.get('from') : today;
   const to = re.test(q.get('to') || '') ? q.get('to') : from;
@@ -100,85 +111,85 @@ const route = (method, pattern, handler, opts = {}) => {
 route('POST', '/api/auth/register', async (req, res, { body }) => {
   const { name, email, password } = body;
   if (!name || !email || !password || password.length < 6) throw new HttpError(400, 'Preencha nome, e-mail e uma senha com pelo menos 6 caracteres.');
-  if (!marca.cadastro_aberto && db.prepare('SELECT 1 FROM users LIMIT 1').get()) throw new HttpError(403, 'O cadastro está fechado neste painel. Para liberar, mude cadastro_aberto para true no marca.json.');
-  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email.toLowerCase())) throw new HttpError(400, 'Já existe uma conta com este e-mail.');
-  const r = db.prepare('INSERT INTO users (name, email, pass_hash, api_token, created_at) VALUES (?, ?, ?, ?, ?)')
+  if (!marca.cadastro_aberto && (await db.prepare('SELECT 1 FROM users LIMIT 1').get())) throw new HttpError(403, 'O cadastro está fechado neste painel. Para liberar, mude cadastro_aberto para true no marca.json.');
+  if (await db.prepare('SELECT 1 FROM users WHERE email = ?').get(email.toLowerCase())) throw new HttpError(400, 'Já existe uma conta com este e-mail.');
+  const r = await db.prepare('INSERT INTO users (name, email, pass_hash, api_token, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(name.trim(), email.toLowerCase().trim(), hashPassword(password), randomToken(20), new Date().toISOString());
   return login(res, Number(r.lastInsertRowid));
 }, { auth: false });
 
 route('POST', '/api/auth/login', async (req, res, { body }) => {
-  const u = db.prepare('SELECT * FROM users WHERE email = ?').get(String(body.email || '').toLowerCase().trim());
+  const u = await db.prepare('SELECT * FROM users WHERE email = ?').get(String(body.email || '').toLowerCase().trim());
   if (!u || !checkPassword(String(body.password || ''), u.pass_hash)) throw new HttpError(401, 'E-mail ou senha incorretos.');
   return login(res, u.id);
 }, { auth: false });
 
-function login(res, userId) {
+async function login(res, userId) {
   const token = randomToken(32);
   const days = 30;
-  db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)').run(token, userId, Date.now() + days * 86400e3);
+  await db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)').run(token, userId, Date.now() + days * 86400e3);
   send(res, 200, { ok: true }, { 'Set-Cookie': `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${days * 86400}` });
 }
 
 route('POST', '/api/auth/logout', async (req, res) => {
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(cookies(req).sid || '');
+  await db.prepare('DELETE FROM sessions WHERE token = ?').run(cookies(req).sid || '');
   send(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; HttpOnly; Path=/; Max-Age=0' });
 }, { auth: false });
 
 route('GET', '/api/auth/me', async (req, res, { user }) => {
-  const hasUsers = !!db.prepare('SELECT 1 FROM users LIMIT 1').get();
+  const hasUsers = !!(await db.prepare('SELECT 1 FROM users LIMIT 1').get());
   const cadastro = !hasUsers || marca.cadastro_aberto;
   if (!user) return send(res, 200, { user: null, hasUsers, cadastro });
   send(res, 200, { user: { id: user.id, name: user.name, email: user.email }, hasUsers, cadastro });
 }, { auth: false });
 
 route('POST', '/api/user/password', async (req, res, { user, body }) => {
-  const u = db.prepare('SELECT pass_hash FROM users WHERE id = ?').get(user.id);
+  const u = await db.prepare('SELECT pass_hash FROM users WHERE id = ?').get(user.id);
   if (!checkPassword(String(body.current || ''), u.pass_hash)) throw new HttpError(400, 'Senha atual incorreta.');
   if (!body.password || body.password.length < 6) throw new HttpError(400, 'A nova senha precisa ter pelo menos 6 caracteres.');
-  db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(hashPassword(body.password), user.id);
+  await db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(hashPassword(body.password), user.id);
   send(res, 200, { ok: true });
 });
 
 route('PUT', '/api/user', async (req, res, { user, body }) => {
-  if (body.name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(String(body.name).trim(), user.id);
+  if (body.name) await db.prepare('UPDATE users SET name = ? WHERE id = ?').run(String(body.name).trim(), user.id);
   send(res, 200, { ok: true });
 });
 
 route('POST', '/api/user/api-token', async (req, res, { user }) => {
   const t = randomToken(20);
-  db.prepare('UPDATE users SET api_token = ? WHERE id = ?').run(t, user.id);
+  await db.prepare('UPDATE users SET api_token = ? WHERE id = ?').run(t, user.id);
   send(res, 200, { api_token: t });
 });
 
 // Configuracoes
 route('GET', '/api/settings', async (req, res, { user }) => {
-  const s = getSettings(user.id);
-  send(res, 200, { ...s, capi_token: s.capi_token ? '••••' + s.capi_token.slice(-4) : '', api_token: user.api_token, base_url: baseUrl(req, user.id), platforms: PLATFORMS });
+  const s = await getSettings(user.id);
+  send(res, 200, { ...s, capi_token: s.capi_token ? '••••' + s.capi_token.slice(-4) : '', api_token: user.api_token, base_url: await baseUrl(req, user.id), platforms: PLATFORMS });
 });
 route('PUT', '/api/settings', async (req, res, { user, body }) => {
   for (const k of Object.keys(DEFAULT_SETTINGS)) {
     if (!(k in body)) continue;
     if (k === 'capi_token' && String(body[k]).startsWith('••••')) continue;
     const v = k === 'gateway_fees' && typeof body[k] === 'object' ? JSON.stringify(body[k]) : body[k];
-    setSetting(user.id, k, v);
+    await setSetting(user.id, k, v);
   }
   send(res, 200, { ok: true });
 });
 
 // Dashboard e campanhas
 route('GET', '/api/dashboard', async (req, res, { user, query }) => {
-  send(res, 200, metrics.dashboard(user.id, { ...period(query, user.id), account: query.get('account') || 'all' }));
+  send(res, 200, await metrics.dashboard(user.id, { ...(await period(query, user.id)), account: query.get('account') || 'all' }));
 });
 route('GET', '/api/campaigns', async (req, res, { user, query }) => {
   const level = ['account', 'campaign', 'adset', 'ad'].includes(query.get('level')) ? query.get('level') : 'campaign';
   const parents = (query.get('parents') || '').split(',').filter(Boolean);
-  send(res, 200, metrics.campaigns(user.id, { ...period(query, user.id), account: query.get('account') || 'all', level, parents }));
+  send(res, 200, await metrics.campaigns(user.id, { ...(await period(query, user.id)), account: query.get('account') || 'all', level, parents }));
 });
 
 // Meta Ads
 route('GET', '/api/meta/profiles', async (req, res, { user }) => {
-  const profiles = db.prepare('SELECT id, name, fb_user_id, created_at FROM meta_profiles WHERE user_id = ?').all(user.id);
+  const profiles = await db.prepare('SELECT id, name, fb_user_id, created_at FROM meta_profiles WHERE user_id = ?').all(user.id);
   send(res, 200, { profiles });
 });
 route('POST', '/api/meta/profiles', async (req, res, { user, body }) => {
@@ -186,25 +197,25 @@ route('POST', '/api/meta/profiles', async (req, res, { user, body }) => {
   if (!token) throw new HttpError(400, 'Informe o token de acesso.');
   let info;
   try { info = await meta.fetchProfile(token); } catch (e) { throw new HttpError(400, `Token inválido: ${e.message}`); }
-  const existing = db.prepare('SELECT id FROM meta_profiles WHERE user_id = ? AND fb_user_id = ?').get(user.id, info.me.id);
+  const existing = await db.prepare('SELECT id FROM meta_profiles WHERE user_id = ? AND fb_user_id = ?').get(user.id, info.me.id);
   let id;
-  if (existing) { db.prepare('UPDATE meta_profiles SET token = ?, name = ? WHERE id = ?').run(token, info.me.name, existing.id); id = existing.id; }
-  else id = Number(db.prepare('INSERT INTO meta_profiles (user_id, name, token, fb_user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(user.id, info.me.name, token, info.me.id, new Date().toISOString()).lastInsertRowid);
-  meta.saveAccounts(user.id, id, info.accounts);
+  if (existing) { await db.prepare('UPDATE meta_profiles SET token = ?, name = ? WHERE id = ?').run(token, info.me.name, existing.id); id = existing.id; }
+  else id = Number((await db.prepare('INSERT INTO meta_profiles (user_id, name, token, fb_user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(user.id, info.me.name, token, info.me.id, new Date().toISOString())).lastInsertRowid);
+  await meta.saveAccounts(user.id, id, info.accounts);
   send(res, 200, { ok: true, profile: { id, name: info.me.name }, accounts: info.accounts.length });
 });
 route('DELETE', '/api/meta/profiles/:id', async (req, res, { user, params }) => {
-  db.prepare('UPDATE ad_accounts SET enabled = 0, profile_id = NULL WHERE user_id = ? AND profile_id = ?').run(user.id, params.id);
-  db.prepare('DELETE FROM meta_profiles WHERE user_id = ? AND id = ?').run(user.id, params.id);
+  await db.prepare('UPDATE ad_accounts SET enabled = 0, profile_id = NULL WHERE user_id = ? AND profile_id = ?').run(user.id, params.id);
+  await db.prepare('DELETE FROM meta_profiles WHERE user_id = ? AND id = ?').run(user.id, params.id);
   send(res, 200, { ok: true });
 });
 route('GET', '/api/meta/accounts', async (req, res, { user }) => {
-  const accounts = db.prepare(`SELECT a.id, a.name, a.currency, a.timezone, a.account_status, a.enabled, a.last_sync, a.last_error, a.profile_id, p.name AS profile_name
+  const accounts = await db.prepare(`SELECT a.id, a.name, a.currency, a.timezone, a.account_status, a.enabled, a.last_sync, a.last_error, a.profile_id, p.name AS profile_name
     FROM ad_accounts a LEFT JOIN meta_profiles p ON p.id = a.profile_id WHERE a.user_id = ? ORDER BY a.enabled DESC, a.name`).all(user.id);
   send(res, 200, { accounts });
 });
 route('PUT', '/api/meta/accounts/:id', async (req, res, { user, params, body }) => {
-  db.prepare('UPDATE ad_accounts SET enabled = ? WHERE user_id = ? AND id = ?').run(body.enabled ? 1 : 0, user.id, decodeURIComponent(params.id));
+  await db.prepare('UPDATE ad_accounts SET enabled = ? WHERE user_id = ? AND id = ?').run(body.enabled ? 1 : 0, user.id, decodeURIComponent(params.id));
   send(res, 200, { ok: true });
 });
 route('POST', '/api/meta/sync', async (req, res, { user, body }) => {
@@ -221,9 +232,9 @@ route('POST', '/api/meta/entity/:id/budget', async (req, res, { user, params, bo
 });
 
 // Vendas
-function ordersQuery(user, query) {
-  const { from, to } = period(query, user.id);
-  const c = metrics.ctx(user.id, from, to);
+async function ordersQuery(user, query) {
+  const { from, to } = await period(query, user.id);
+  const c = await metrics.ctx(user.id, from, to);
   const where = ['user_id = ?', 'created_at >= ?', 'created_at < ?'];
   const params = [user.id, c.startISO, c.endISO];
   const status = query.get('status');
@@ -238,19 +249,19 @@ function ordersQuery(user, query) {
   return { c, sql: `FROM orders WHERE ${where.join(' AND ')}`, params };
 }
 route('GET', '/api/orders', async (req, res, { user, query }) => {
-  const { c, sql, params } = ordersQuery(user, query);
+  const { c, sql, params } = await ordersQuery(user, query);
   const page = Math.max(1, Number(query.get('page')) || 1);
   const per = 50;
-  const total = db.prepare(`SELECT COUNT(*) AS n ${sql}`).get(...params).n;
-  const rows = db.prepare(`SELECT id, platform, external_id, status, payment_method, amount, gateway_fee, product_name, customer_name, customer_email, customer_phone,
+  const total = Number((await db.prepare(`SELECT COUNT(*) AS n ${sql}`).get(...params)).n);
+  const rows = await db.prepare(`SELECT id, platform, external_id, status, payment_method, amount, gateway_fee, product_name, customer_name, customer_email, customer_phone,
     utm_source, utm_campaign, utm_medium, utm_content, utm_term, src, sck, campaign_id, adset_id, ad_id, created_at, approved_at, capi_status ${sql} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
     .all(...params, per, (page - 1) * per);
   for (const r of rows) { r.fee = metrics.feeOf(c, r); r.net = r.amount - r.fee; }
   send(res, 200, { rows, total, page, pages: Math.max(1, Math.ceil(total / per)) });
 });
 route('GET', '/api/orders.csv', async (req, res, { user, query }) => {
-  const { c, sql, params } = ordersQuery(user, query);
-  const rows = db.prepare(`SELECT * ${sql} ORDER BY created_at DESC`).all(...params);
+  const { c, sql, params } = await ordersQuery(user, query);
+  const rows = await db.prepare(`SELECT * ${sql} ORDER BY created_at DESC`).all(...params);
   const cols = ['created_at', 'platform', 'external_id', 'status', 'payment_method', 'amount', 'fee', 'net', 'product_name', 'customer_name', 'customer_email', 'customer_phone', 'utm_source', 'utm_campaign', 'utm_medium', 'utm_content', 'utm_term'];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [cols.join(';')];
@@ -264,82 +275,90 @@ route('GET', '/api/orders.csv', async (req, res, { user, query }) => {
 
 // Integracoes (webhooks)
 route('GET', '/api/integrations', async (req, res, { user }) => {
-  const base = baseUrl(req, user.id);
-  const rows = db.prepare('SELECT * FROM integrations WHERE user_id = ? ORDER BY id DESC').all(user.id)
+  const base = await baseUrl(req, user.id);
+  const rows = (await db.prepare('SELECT * FROM integrations WHERE user_id = ? ORDER BY id DESC').all(user.id))
     .map((r) => ({ ...r, url: `${base}/webhook/${r.token}`, platform_name: PLATFORMS[r.platform] || r.platform }));
   send(res, 200, { integrations: rows, platforms: PLATFORMS });
 });
 route('POST', '/api/integrations', async (req, res, { user, body }) => {
   if (!PLATFORMS[body.platform]) throw new HttpError(400, 'Plataforma inválida.');
-  db.prepare('INSERT INTO integrations (user_id, platform, name, token, created_at) VALUES (?, ?, ?, ?, ?)')
+  await db.prepare('INSERT INTO integrations (user_id, platform, name, token, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(user.id, body.platform, String(body.name || PLATFORMS[body.platform]).trim(), randomToken(16), new Date().toISOString());
   send(res, 200, { ok: true });
 });
 route('DELETE', '/api/integrations/:id', async (req, res, { user, params }) => {
-  db.prepare('DELETE FROM integrations WHERE user_id = ? AND id = ?').run(user.id, params.id);
+  await db.prepare('DELETE FROM integrations WHERE user_id = ? AND id = ?').run(user.id, params.id);
   send(res, 200, { ok: true });
 });
 
 // Produtos (custos) e despesas
 route('GET', '/api/products', async (req, res, { user }) => {
-  const rows = db.prepare(`SELECT o.product_name AS name, COUNT(*) AS sales, COALESCE(p.cost, 0) AS cost FROM orders o
+  const rows = await db.prepare(`SELECT o.product_name AS name, COUNT(*) AS sales, COALESCE(MAX(p.cost), 0) AS cost FROM orders o
     LEFT JOIN products p ON p.user_id = o.user_id AND p.name = o.product_name WHERE o.user_id = ? AND o.status = 'approved' GROUP BY o.product_name
     UNION SELECT name, 0, cost FROM products WHERE user_id = ? AND name NOT IN (SELECT product_name FROM orders WHERE user_id = ? AND status = 'approved' AND product_name IS NOT NULL)
     ORDER BY sales DESC`).all(user.id, user.id, user.id);
   send(res, 200, { products: rows });
 });
 route('PUT', '/api/products', async (req, res, { user, body }) => {
-  const stmt = db.prepare('INSERT INTO products (user_id, name, cost) VALUES (?, ?, ?) ON CONFLICT(user_id, name) DO UPDATE SET cost = excluded.cost');
-  for (const p of body.products || []) if (p.name) stmt.run(user.id, String(p.name), Math.max(0, Math.round(Number(p.cost) || 0)));
+  const sql = 'INSERT INTO products (user_id, name, cost) VALUES (?, ?, ?) ON CONFLICT(user_id, name) DO UPDATE SET cost = excluded.cost';
+  await db.batch((body.products || []).filter((p) => p.name).map((p) => [sql, [user.id, String(p.name), Math.max(0, Math.round(Number(p.cost) || 0))]]));
   send(res, 200, { ok: true });
 });
 route('GET', '/api/expenses', async (req, res, { user }) => {
-  send(res, 200, { expenses: db.prepare('SELECT * FROM expenses WHERE user_id = ? ORDER BY date DESC LIMIT 500').all(user.id) });
+  send(res, 200, { expenses: await db.prepare('SELECT * FROM expenses WHERE user_id = ? ORDER BY date DESC LIMIT 500').all(user.id) });
 });
 route('POST', '/api/expenses', async (req, res, { user, body }) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '') || !body.description || !(Number(body.amount) > 0)) throw new HttpError(400, 'Preencha data, descrição e valor.');
-  db.prepare('INSERT INTO expenses (user_id, date, description, amount) VALUES (?, ?, ?, ?)').run(user.id, body.date, String(body.description), Math.round(Number(body.amount)));
+  await db.prepare('INSERT INTO expenses (user_id, date, description, amount) VALUES (?, ?, ?, ?)').run(user.id, body.date, String(body.description), Math.round(Number(body.amount)));
   send(res, 200, { ok: true });
 });
 route('DELETE', '/api/expenses/:id', async (req, res, { user, params }) => {
-  db.prepare('DELETE FROM expenses WHERE user_id = ? AND id = ?').run(user.id, params.id);
+  await db.prepare('DELETE FROM expenses WHERE user_id = ? AND id = ?').run(user.id, params.id);
   send(res, 200, { ok: true });
 });
 
 // Dados de demonstracao
-route('POST', '/api/demo/load', async (req, res, { user }) => send(res, 200, demo.loadDemo(user.id)));
-route('POST', '/api/demo/clear', async (req, res, { user }) => { demo.clearDemo(user.id); send(res, 200, { ok: true }); });
+route('POST', '/api/demo/load', async (req, res, { user }) => send(res, 200, await demo.loadDemo(user.id)));
+route('POST', '/api/demo/clear', async (req, res, { user }) => { await demo.clearDemo(user.id); send(res, 200, { ok: true }); });
 
 // Webhook das plataformas: POST /webhook/:token
 route('POST', '/webhook/:token', async (req, res, { params, body }) => {
-  const integ = db.prepare('SELECT * FROM integrations WHERE token = ?').get(params.token);
+  const integ = await db.prepare('SELECT * FROM integrations WHERE token = ?').get(params.token);
   if (!integ) throw new HttpError(404, 'Integração não encontrada.');
   const o = normalizeOrder(integ.platform, body);
   if (!o.external_id) {
     // eventos de teste/ping das plataformas
-    db.prepare('UPDATE integrations SET last_event = ?, events = events + 1 WHERE id = ?').run(new Date().toISOString(), integ.id);
+    await db.prepare('UPDATE integrations SET last_event = ?, events = events + 1 WHERE id = ?').run(new Date().toISOString(), integ.id);
     return send(res, 200, { ok: true, ignored: 'sem id de pedido' });
   }
-  const { order, becameApproved } = upsertOrder(integ.user_id, integ.platform, o, integ.id, body);
-  db.prepare('UPDATE integrations SET last_event = ?, events = events + 1 WHERE id = ?').run(new Date().toISOString(), integ.id);
-  if (becameApproved) sendPurchaseToCapi(integ.user_id, order).catch(() => {});
+  const { order, becameApproved } = await upsertOrder(integ.user_id, integ.platform, o, integ.id, body);
+  await db.prepare('UPDATE integrations SET last_event = ?, events = events + 1 WHERE id = ?').run(new Date().toISOString(), integ.id);
+  if (becameApproved) await sendPurchaseToCapi(integ.user_id, order).catch(() => {});
   send(res, 200, { ok: true, order_id: order.id, status: order.status });
 }, { auth: false });
 route('GET', '/webhook/:token', async (req, res, { params }) => {
-  const integ = db.prepare('SELECT id FROM integrations WHERE token = ?').get(params.token);
+  const integ = await db.prepare('SELECT id FROM integrations WHERE token = ?').get(params.token);
   send(res, integ ? 200 : 404, { ok: !!integ });
 }, { auth: false });
 
 // API publica de pedidos: POST /api/v1/orders  (header x-api-token)
 route('POST', '/api/v1/orders', async (req, res, { body }) => {
   const token = req.headers['x-api-token'];
-  const u = token && db.prepare('SELECT id FROM users WHERE api_token = ?').get(String(token));
+  const u = token && await db.prepare('SELECT id FROM users WHERE api_token = ?').get(String(token));
   if (!u) throw new HttpError(401, 'x-api-token inválido.');
   const o = normalizeOrder('api', body);
   const platform = String(body.platform || 'api').toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'api';
-  const { order, becameApproved } = upsertOrder(u.id, platform, o, null, body);
-  if (becameApproved) sendPurchaseToCapi(u.id, order).catch(() => {});
+  const { order, becameApproved } = await upsertOrder(u.id, platform, o, null, body);
+  if (becameApproved) await sendPurchaseToCapi(u.id, order).catch(() => {});
   send(res, 200, { ok: true, order_id: order.id, status: order.status });
+}, { auth: false });
+
+// Cron (Vercel / Supabase): GET /api/cron/sync com o header Authorization: Bearer CRON_SECRET
+route('GET', '/api/cron/sync', async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  const got = String(req.headers.authorization || '').replace(/^Bearers+/i, '');
+  if (!secret || got.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(secret))) throw new HttpError(401, 'Não autorizado.');
+  send(res, 200, { ok: true, results: await rotina() });
 }, { auth: false });
 
 // ---------- servidor ----------
@@ -371,7 +390,7 @@ function serveStatic(req, res, pathname) {
   fs.createReadStream(file).pipe(res);
 }
 
-const server = http.createServer(async (req, res) => {
+async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, x-api-token', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' });
@@ -385,7 +404,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const m = url.pathname.match(r.re);
     const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]));
-    const user = currentUser(req);
+    const user = await currentUser(req);
     if (r.auth && !user) throw new HttpError(401, 'Faça login para continuar.');
     const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
     await r.handler(req, res, { user, params, body, query: url.searchParams });
@@ -393,21 +412,34 @@ const server = http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
     if (!res.headersSent) send(res, e.status || 500, { error: e.message || 'Erro interno' });
   }
-});
+}
 
-// Sincroniza o Meta automaticamente a cada 15 minutos
-setInterval(async () => {
-  const users = db.prepare("SELECT DISTINCT user_id FROM ad_accounts WHERE enabled = 1 AND id NOT LIKE 'act_demo%'").all();
-  for (const u of users) await meta.syncUser(u.user_id, 2).catch((e) => console.error('sync', e.message));
-}, 15 * 60 * 1000);
-// Limpa sessoes expiradas
-setInterval(() => db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now()), 3600e3);
+// Sincroniza o Meta de todos os usuarios e limpa sessoes vencidas
+async function rotina() {
+  const users = await db.prepare("SELECT DISTINCT user_id FROM ad_accounts WHERE enabled = 1 AND id NOT LIKE 'act_demo%'").all();
+  const out = [];
+  for (const u of users) out.push(await meta.syncUser(u.user_id, 2).catch((e) => ({ error: e.message })));
+  await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
+  return out;
+}
 
-server.on('error', (e) => {
-  if (e.code === 'EADDRINUSE') console.error(`\n  A porta ${PORT} ja esta em uso. O ${marca.nome} provavelmente ja esta aberto em outra janela: acesse http://localhost:${PORT}\n`);
-  else console.error(e);
-  process.exit(1);
-});
-server.listen(PORT, () => {
-  console.log(`\n  ${marca.nome} rodando em http://localhost:${PORT}\n`);
-});
+module.exports = { handle };
+
+// Rodando direto (npm start / INICIAR.bat): servidor proprio e rotina a cada 15 minutos.
+// Na Vercel, o api/index.js usa o handle e a rotina vem do cron (GET /api/cron/sync).
+if (require.main === module) {
+  const server = http.createServer(handle);
+  setInterval(() => rotina().catch((e) => console.error('rotina', e.message)), 15 * 60 * 1000);
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') console.error(`
+  A porta ${PORT} ja esta em uso. O ${marca.nome} provavelmente ja esta aberto em outra janela: acesse http://localhost:${PORT}
+`);
+    else console.error(e);
+    process.exit(1);
+  });
+  server.listen(PORT, () => {
+    console.log(`
+  ${marca.nome} rodando em http://localhost:${PORT} (banco: ${db.mode})
+`);
+  });
+}

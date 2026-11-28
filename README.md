@@ -61,6 +61,16 @@ Depois de editar, feche e abra o painel de novo.
 
 Não precisa de `npm install`: o app não tem dependências. Os dados ficam na pasta `data/` (nunca suba essa pasta para o GitHub).
 
+## LowSpy Tracker na Vercel (modo nuvem)
+
+Esta versão roda na Vercel em https://lowspytracker.vercel.app, com o banco no Supabase:
+
+- `lib/db.js` escolhe o banco sozinho. Com as variáveis `TRACKER_SUPABASE_URL`, `TRACKER_SUPABASE_KEY` e `TRACKER_DB_SECRET`, usa o Postgres do Supabase; sem elas, usa o SQLite local em `data/`.
+- No Supabase, as tabelas ficam no esquema `tracker` (fora da API pública) e o app só entra pela função `public.tracker_sql`, que confere o segredo. O esquema está em `supabase/schema.sql`.
+- A sincronização do Meta roda pelo cron da Vercel a cada 15 minutos (`/api/cron/sync`, protegido pelo `CRON_SECRET`).
+- Os segredos ficam só nas variáveis da Vercel; o banco guarda apenas o sha256 do segredo.
+- A Wiapy tem parser próprio (`lib/parsers.js`): valores em centavos, `unpaid` = pendente, carrinho abandonado ignorado.
+
 ## Colocar online e conectar as contas
 
 - VPS: `deploy\enviar-para-vps.ps1 -Ip IP_DA_VPS -Dominio track.seusite.com` (detalhes no `CLAUDE.md`, passo 5)
