@@ -118,7 +118,7 @@ const state = {
   account: store.get('account', 'all'),
   accounts: [],
   level: store.get('level', 'campaign'),
-  sel: { account: new Set(), campaign: new Set(), adset: new Set() },
+  sel: { account: new Set(), campaign: new Set(), adset: new Set(), ad: new Set() },
   sort: store.get('sort', { key: 'spend', dir: -1 }),
   campSearch: '',
   campStatus: store.get('campStatus', 'all'),
@@ -229,7 +229,7 @@ const logo = () => `<div class="brand-logo"><svg width="18" height="18" viewBox=
 /* ================= layout ================= */
 const PAGES = {
   dashboard: { title: 'Resumo', icon: 'dash', render: pageDashboard, filters: true },
-  campanhas: { title: 'Campanhas', icon: 'ads', render: pageCampaigns, filters: true },
+  campanhas: { title: 'Campanhas', icon: 'ads', render: pageCampaigns, filters: false },
   vendas: { title: 'Vendas', icon: 'cart', render: pageOrders, filters: true },
   utms: { title: 'UTMs', icon: 'link', render: pageUtms },
   integracoes: { title: 'Integrações', icon: 'plug', render: pageIntegrations },
@@ -590,9 +590,25 @@ function parentsFor(level) {
   return [];
 }
 
-async function pageCampaigns(c) {
+// Cache das abas (Contas/Campanhas/Conjuntos/Anuncios): trocar de aba, buscar, ordenar e filtrar status usa o que
+// ja veio do servidor (60 s). As outras abas sao pre-carregadas em segundo plano.
+const campCache = new Map();
+const campUrl = (level) => '/api/campaigns?' + qs({ level, parents: parentsFor(level).join(',') });
+function campData(url, force = false) {
+  const hit = campCache.get(url);
+  if (!force && hit && Date.now() - hit.at < 60000) return hit.p;
+  const p = api(url);
+  campCache.set(url, { p, at: Date.now() });
+  p.catch(() => campCache.delete(url));
+  return p;
+}
+const NOMES_NIVEL = { account: ['Nome da Conta', 'Status da Conta'], campaign: ['Nome da Campanha', 'Status da Campanha'], adset: ['Nome do Conjunto', 'Status do Conjunto'], ad: ['Nome do Anúncio', 'Status do Anúncio'] };
+
+async function pageCampaigns(c, force = false) {
   const level = state.level;
-  const data = await api('/api/campaigns?' + qs({ level, parents: parentsFor(level).join(',') }));
+  if (force) campCache.clear();
+  const data = await campData(campUrl(level), force);
+  setTimeout(() => LEVELS.forEach(([l]) => { if (l !== level) campData(campUrl(l)).catch(() => {}); }), 50);
   const hasAccounts = state.accounts.length > 0;
   const sel = state.sel[level];
 
@@ -610,9 +626,14 @@ async function pageCampaigns(c) {
   c.innerHTML = `
     <div class="tabs">${LEVELS.map(([l, n]) => `<button data-level="${l}" class="${l === level ? 'on' : ''}">${n}${state.sel[l]?.size ? `<span class="count">${state.sel[l].size}</span>` : ''}</button>`).join('')}</div>
     ${errors.length ? `<div class="alert warn" style="margin-bottom:12px">Erro ao sincronizar ${errors.map((a) => `<b>${esc(a.name)}</b>: ${esc(a.last_error)}`).join(' · ')}</div>` : ''}
+    <div class="camp-filtros">
+      <div class="cf"><label for="campSearch">${NOMES_NIVEL[level][0]}</label><input class="input" id="campSearch" placeholder="Filtrar por nome" value="${esc(state.campSearch)}"></div>
+      ${level !== 'account' ? `<div class="cf"><label for="campStatusSel">${NOMES_NIVEL[level][1]}</label><select class="input" id="campStatusSel">${[['all', 'Qualquer'], ['active', 'Ativo'], ['paused', 'Pausado']].map(([k, l]) => `<option value="${k}" ${state.campStatus === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
+      <div class="cf"><label for="campPeriodo">Período de Visualização</label><select class="input" id="campPeriodo">${PRESETS.map(([k, l]) => `<option value="${k}" ${state.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${state.preset === 'custom' ? `<div class="cf-datas"><input type="date" class="input" id="campDe" value="${computeRange()[0]}"><input type="date" class="input" id="campAte" value="${computeRange()[1]}"></div>` : ''}</div>
+      <div class="cf"><label for="campConta">Conta de Anúncio</label><select class="input" id="campConta"><option value="all">Qualquer</option>${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === state.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+    </div>
     <div class="row" style="margin-bottom:14px">
-      <input class="input" id="campSearch" placeholder="Buscar por nome ou ID..." style="max-width:300px" value="${esc(state.campSearch)}">
-      ${level !== 'account' ? `<div class="seg" id="statusSeg">${[['all', 'Todos'], ['active', 'Ativos'], ['paused', 'Pausados']].map(([k, l]) => `<button data-st="${k}" class="${state.campStatus === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
       ${parentsFor(level).length ? `<button class="btn sm ghost" id="clearSel">Limpar filtros de seleção ✕</button>` : ''}
       <div class="grow"></div>
       <span class="dim" style="font-size:12px">${lastSync ? 'Sincronizado ' + localTime(lastSync) : ''}</span>
@@ -635,7 +656,19 @@ async function pageCampaigns(c) {
   $$('[data-level]', c).forEach((b) => b.onclick = () => { state.level = b.dataset.level; store.set('level', state.level); route(); });
   const search = $('#campSearch', c);
   search.oninput = debounce(() => { state.campSearch = search.value; pageCampaigns(c).then(() => { const s = $('#campSearch', c); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }); }, 250);
-  $$('[data-st]', c).forEach((b) => b.onclick = () => { state.campStatus = b.dataset.st; store.set('campStatus', state.campStatus); pageCampaigns(c); });
+  $('#campStatusSel', c)?.addEventListener('change', (e) => { state.campStatus = e.target.value; store.set('campStatus', state.campStatus); pageCampaigns(c); });
+  $('#campPeriodo', c).onchange = (e) => {
+    if (e.target.value === 'custom') { const [a, b] = computeRange(); state.from = a; state.to = b; store.set('from', a); store.set('to', b); }
+    setPreset(e.target.value);
+  };
+  const datas = () => {
+    const a = $('#campDe', c)?.value, b = $('#campAte', c)?.value;
+    if (!a || !b) return;
+    state.from = a <= b ? a : b; state.to = a <= b ? b : a; store.set('from', state.from); store.set('to', state.to); setPreset('custom');
+  };
+  $('#campDe', c)?.addEventListener('change', datas);
+  $('#campAte', c)?.addEventListener('change', datas);
+  $('#campConta', c).onchange = (e) => { state.account = e.target.value; store.set('account', state.account); route(); };
   $('#clearSel', c)?.addEventListener('click', () => { state.sel.account.clear(); state.sel.campaign.clear(); state.sel.adset.clear(); pageCampaigns(c); });
   $('#loadDemo2', c)?.addEventListener('click', async (e) => { e.preventDefault(); await loadDemoData(); });
   $('#syncBtn', c).onclick = async (e) => {
@@ -646,7 +679,7 @@ async function pageCampaigns(c) {
       if (errs.length) toast(`Erro: ${errs[0].error}`, 'err'); else toast('Dados do Meta atualizados!', 'ok');
       await loadBasics();
     } catch (err) { toast(err.message, 'err'); }
-    pageCampaigns(c);
+    pageCampaigns(c, true);
   };
   $$('th[data-sort]', c).forEach((th) => th.onclick = () => {
     const k = th.dataset.sort;
@@ -675,6 +708,7 @@ async function pageCampaigns(c) {
     try {
       await api(`/api/meta/entity/${t.dataset.toggle}/status`, { body: { status } });
       toast(status === 'ACTIVE' ? 'Ativado no Meta Ads' : 'Pausado no Meta Ads', 'ok');
+      campCache.clear();
     } catch (err) { t.checked = !t.checked; toast(err.message, 'err'); }
     t.disabled = false;
   });
@@ -687,7 +721,7 @@ async function pageCampaigns(c) {
         const v = Math.round(Number($('#newBudget', m).value) * 100);
         await api(`/api/meta/entity/${b.dataset.budget}/budget`, { body: { daily_budget: v } });
         toast('Orçamento atualizado!', 'ok');
-        pageCampaigns(c);
+        pageCampaigns(c, true);
       },
     });
     $$('[data-bump]').forEach((x) => x.onclick = () => { $('#newBudget').value = (cur * (1 + Number(x.dataset.bump) / 100)).toFixed(2); });

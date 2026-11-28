@@ -261,3 +261,12 @@ tbody tr.sel td.sticky-col { background: #13203f; }
 .pw-wrap .input { width: 100%; padding-right: 42px; }
 .pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--dim, #8b93a7); cursor: pointer; padding: 6px; display: grid; place-items: center; border-radius: 8px; }
 .pw-eye:hover { color: var(--text, #e6e9f2); }
+
+/* filtros da tela de campanhas (estilo UTMify) */
+.camp-filtros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.camp-filtros .cf { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.camp-filtros label { font-size: 12px; font-weight: 600; color: var(--text); }
+.camp-filtros .input { width: 100%; }
+.camp-filtros .cf-datas { display: flex; gap: 6px; }
+@media (max-width: 1000px) { .camp-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .camp-filtros { grid-template-columns: 1fr; } }
