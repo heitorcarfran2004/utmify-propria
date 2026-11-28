@@ -1088,3 +1088,35 @@ async function pageSettings(c) {
 }
 
 boot();
+
+/* ---------- olhinho nos campos de senha (mostrar/esconder) ---------- */
+(() => {
+  const OLHO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const FECHADO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a10.7 10.7 0 0 0 5.4-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  function poeOlho(inp) {
+    if (inp.dataset.olho) return;
+    inp.dataset.olho = '1';
+    const caixa = document.createElement('span');
+    caixa.className = 'pw-wrap';
+    inp.parentNode.insertBefore(caixa, inp);
+    caixa.appendChild(inp);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pw-eye';
+    b.title = 'Mostrar senha';
+    b.setAttribute('aria-label', 'Mostrar senha');
+    b.innerHTML = OLHO;
+    b.addEventListener('click', () => {
+      const ver = inp.type === 'password';
+      inp.type = ver ? 'text' : 'password';
+      b.innerHTML = ver ? FECHADO : OLHO;
+      b.title = ver ? 'Esconder senha' : 'Mostrar senha';
+      b.setAttribute('aria-label', b.title);
+      inp.focus();
+    });
+    caixa.appendChild(b);
+  }
+  const varre = () => document.querySelectorAll('input[type="password"]:not([data-olho])').forEach(poeOlho);
+  new MutationObserver(varre).observe(document.documentElement, { childList: true, subtree: true });
+  varre();
+})();

@@ -255,3 +255,9 @@ tbody tr.sel td.sticky-col { background: #13203f; }
   .date-btn { min-width: 0; }
   .funnel .step { grid-template-columns: 90px 1fr 50px; }
 }
+
+/* olhinho dos campos de senha */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap .input { width: 100%; padding-right: 42px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--dim, #8b93a7); cursor: pointer; padding: 6px; display: grid; place-items: center; border-radius: 8px; }
+.pw-eye:hover { color: var(--text, #e6e9f2); }
