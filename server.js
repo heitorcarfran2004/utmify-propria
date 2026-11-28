@@ -181,7 +181,8 @@ route('PUT', '/api/settings', async (req, res, { user, body }) => {
 route('GET', '/api/fx', async (req, res, { user }) => {
   const set = await getSettings(user.id);
   const cambio = require('./lib/cambio');
-  send(res, 200, { usd_mercado: await cambio.cotacao('USD'), usd_usado: await cambio.fator('USD', set), fx_usd_fixed: set.fx_usd_fixed, fx_markup_pct: set.fx_markup_pct });
+  const [usd, eur, usado] = await Promise.all([cambio.mercado('USD', set, user.id), cambio.mercado('EUR', set, user.id), cambio.fator('USD', set, user.id)]);
+  send(res, 200, { usd_mercado: usd, eur_mercado: eur, usd_usado: usado, fx_usd_fixed: set.fx_usd_fixed, fx_markup_pct: set.fx_markup_pct });
 });
 
 // Dashboard e campanhas

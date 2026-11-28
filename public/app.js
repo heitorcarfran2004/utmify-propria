@@ -7,20 +7,38 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const money = (c) => (c == null || !isFinite(c) ? '—' : BRL.format(c / 100));
-// valor na moeda da conta (orcamento do Meta); fora do real mostra tambem o aproximado em R$
+// Moeda do painel (seletor no topo). O servidor manda tudo em centavos de real; aqui vira a moeda escolhida
+// pela cotacao de mercado do dia (MOEDA.cot = quantos reais vale 1 unidade).
+const MOEDAS = { BRL: ['R$', 'Real'], USD: ['US$', 'Dólar'], EUR: ['€', 'Euro'] };
+const MOEDA = { atual: 'BRL', cot: { BRL: 1 } };
+const fmtMoeda = {};
+const formato = (m) => (fmtMoeda[m] ||= new Intl.NumberFormat('pt-BR', { style: 'currency', currency: m }));
+const naMoeda = (brlCentavos) => brlCentavos / 100 / (MOEDA.cot[MOEDA.atual] || 1);
+const money = (c) => (c == null || !isFinite(c) ? '—' : formato(MOEDA.atual).format(naMoeda(c)));
+// orcamento do Meta (vem na moeda da conta): na mesma moeda do painel mostra o valor exato; se nao, converte
 const moneyConta = (c, moeda = 'BRL', fx = 1) => {
   if (c == null || !isFinite(c)) return '—';
-  if (!moeda || moeda === 'BRL') return money(c);
-  let f; try { f = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(c / 100); } catch { f = moeda + ' ' + (c / 100).toFixed(2); }
-  return `${f} <span class="dim">≈ ${money(Math.round(c * (fx || 1)))}</span>`;
+  moeda = moeda || 'BRL';
+  if (moeda === MOEDA.atual) { try { return formato(moeda).format(c / 100); } catch { return moeda + ' ' + (c / 100).toFixed(2); } }
+  return money(Math.round(c * (moeda === 'BRL' ? 1 : (fx || 1))));
 };
 const moneyShort = (c) => {
-  const v = c / 100;
-  if (Math.abs(v) >= 1e6) return 'R$ ' + (v / 1e6).toFixed(1).replace('.', ',') + 'M';
-  if (Math.abs(v) >= 1e3) return 'R$ ' + (v / 1e3).toFixed(1).replace('.', ',') + 'k';
-  return 'R$ ' + Math.round(v);
+  const v = naMoeda(c);
+  const s = (MOEDAS[MOEDA.atual] || MOEDAS.BRL)[0] + ' ';
+  if (Math.abs(v) >= 1e6) return s + (v / 1e6).toFixed(1).replace('.', ',') + 'M';
+  if (Math.abs(v) >= 1e3) return s + (v / 1e3).toFixed(1).replace('.', ',') + 'k';
+  return s + Math.round(v);
 };
+async function carregaCotacao() {
+  if (MOEDA.atual === 'BRL') return true;
+  try {
+    const f = await api('/api/fx');
+    if (f.usd_mercado) MOEDA.cot.USD = f.usd_mercado;
+    if (f.eur_mercado) MOEDA.cot.EUR = f.eur_mercado;
+  } catch { /* sem cotacao */ }
+  if (!MOEDA.cot[MOEDA.atual]) { toast('Não consegui buscar a cotação agora; mostrando em real.', 'err'); MOEDA.atual = 'BRL'; return false; }
+  return true;
+}
 const num = (n) => (n == null ? '—' : Number(n).toLocaleString('pt-BR'));
 const pct = (v, d = 1) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed(d).replace('.', ',') + '%');
 const ratio = (v) => (v == null || !isFinite(v) ? '—' : v.toFixed(2).replace('.', ','));
@@ -181,7 +199,8 @@ async function boot() {
   }
 }
 async function loadBasics() {
-  const [s, a] = await Promise.all([api('/api/settings'), api('/api/meta/accounts')]);
+  MOEDA.atual = MOEDAS[store.get('moeda', 'BRL')] ? store.get('moeda', 'BRL') : 'BRL';
+  const [s, a] = await Promise.all([api('/api/settings'), api('/api/meta/accounts'), carregaCotacao()]);
   state.settings = s;
   state.tz = Number(s.tz_offset) || -3;
   state.accounts = a.accounts.filter((x) => x.enabled);
@@ -271,11 +290,25 @@ function renderShell() {
   $('#menuBtn').onclick = () => $('#sidebar').classList.toggle('open');
 }
 
+function seletorMoeda() {
+  return `<select class="input" id="moedaSel" title="Moeda do painel" style="width:auto">${Object.entries(MOEDAS).map(([k, [s, n]]) => `<option value="${k}" ${MOEDA.atual === k ? 'selected' : ''}>${s} ${n}</option>`).join('')}</select>`;
+}
+function ligaMoeda() {
+  const sel = $('#moedaSel');
+  if (!sel) return;
+  sel.onchange = async () => {
+    const antes = MOEDA.atual;
+    MOEDA.atual = sel.value;
+    if (!(await carregaCotacao())) { sel.value = MOEDA.atual; }
+    store.set('moeda', MOEDA.atual);
+    if (MOEDA.atual !== antes) route();
+  };
+}
 function renderFilters(show) {
   const f = $('#filters');
-  if (!show) { f.innerHTML = ''; return; }
+  if (!show) { f.innerHTML = seletorMoeda(); ligaMoeda(); return; }
   const [from, to] = computeRange();
-  f.innerHTML = `
+  f.innerHTML = seletorMoeda() + `
     <select class="input" id="accSel" style="width:auto;min-width:180px">
       <option value="all">Todas as contas</option>
       ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === state.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
@@ -292,6 +325,7 @@ function renderFilters(show) {
       </div>
     </div>
     <button class="btn" id="refreshBtn" title="Atualizar">${icon('refresh')}</button>`;
+  ligaMoeda();
   $('#accSel').onchange = (e) => { state.account = e.target.value; store.set('account', state.account); route(); };
   $('#dateBtn').onclick = (e) => { e.stopPropagation(); $('#datePop').classList.toggle('open'); };
   $('#datePop').onclick = (e) => e.stopPropagation();
