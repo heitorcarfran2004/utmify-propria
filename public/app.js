@@ -73,8 +73,8 @@ async function api(url, opts = {}) {
 
 function modal(title, bodyHtml, { okText = 'Salvar', onOk, wide = false, hideOk = false } = {}) {
   const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal" style="${wide ? 'max-width:640px' : ''}"><h2>${esc(title)}</h2><div class="mbody">${bodyHtml}</div>
+  bg.className = 'lt-modal-bg';
+  bg.innerHTML = `<div class="lt-modal" style="${wide ? 'max-width:640px' : ''}"><h2>${esc(title)}</h2><div class="mbody">${bodyHtml}</div>
     <div class="actions"><button class="btn ghost" data-x>${hideOk ? 'Fechar' : 'Cancelar'}</button>${hideOk ? '' : `<button class="btn primary" data-ok>${esc(okText)}</button>`}</div></div>`;
   document.body.appendChild(bg);
   const close = () => bg.remove();
