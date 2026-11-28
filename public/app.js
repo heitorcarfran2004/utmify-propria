@@ -8,6 +8,13 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const money = (c) => (c == null || !isFinite(c) ? '—' : BRL.format(c / 100));
+// valor na moeda da conta (orcamento do Meta); fora do real mostra tambem o aproximado em R$
+const moneyConta = (c, moeda = 'BRL', fx = 1) => {
+  if (c == null || !isFinite(c)) return '—';
+  if (!moeda || moeda === 'BRL') return money(c);
+  let f; try { f = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: moeda }).format(c / 100); } catch { f = moeda + ' ' + (c / 100).toFixed(2); }
+  return `${f} <span class="dim">≈ ${money(Math.round(c * (fx || 1)))}</span>`;
+};
 const moneyShort = (c) => {
   const v = c / 100;
   if (Math.abs(v) >= 1e6) return 'R$ ' + (v / 1e6).toFixed(1).replace('.', ',') + 'M';
@@ -674,7 +681,7 @@ async function pageCampaigns(c) {
   $$('[data-budget]', c).forEach((b) => b.onclick = () => {
     const cur = Number(b.dataset.value) / 100;
     modal('Alterar orçamento diário', `<p class="muted" style="margin-top:0">${esc(b.dataset.name)}</p>
-      <div class="field"><label>Novo orçamento diário (R$)</label><input class="input" id="newBudget" type="number" min="1" step="0.01" value="${cur.toFixed(2)}"></div>
+      <div class="field"><label>Novo orçamento diário (${b.dataset.moeda && b.dataset.moeda !== 'BRL' ? esc(b.dataset.moeda) + ', a moeda da conta' : 'R$'})</label><input class="input" id="newBudget" type="number" min="1" step="0.01" value="${cur.toFixed(2)}"></div>
       <div class="row">${[-20, -10, 10, 20, 50].map((p) => `<button class="btn sm" data-bump="${p}">${p > 0 ? '+' : ''}${p}%</button>`).join('')}</div>`, {
       onOk: async (m) => {
         const v = Math.round(Number($('#newBudget', m).value) * 100);
@@ -691,8 +698,8 @@ function campRow(r, level, sel) {
   const active = r.effective_status === 'ACTIVE';
   const statusLabel = { ACTIVE: 'Ativo', PAUSED: 'Pausado', CAMPAIGN_PAUSED: 'Campanha pausada', ADSET_PAUSED: 'Conjunto pausado', ARCHIVED: 'Arquivado', DELETED: 'Excluído', WITH_ISSUES: 'Com problemas', DISAPPROVED: 'Reprovado', PENDING_REVIEW: 'Em análise', IN_PROCESS: 'Processando' }[r.effective_status] || r.effective_status || '';
   const sub = level === 'adset' ? r.campaign_name : level === 'ad' ? r.adset_name : level === 'account' ? r.id : statusLabel;
-  const budget = r.daily_budget ? `<span class="budget" data-budget="${r.id}" data-value="${r.daily_budget}" data-name="${esc(r.name)}">${money(r.daily_budget)}<span class="dim">/dia</span></span>`
-    : r.lifetime_budget ? `${money(r.lifetime_budget)} <span class="dim">total</span>` : `<span class="dim">${level === 'adset' ? 'CBO' : level === 'campaign' ? 'ABO' : '—'}</span>`;
+  const budget = r.daily_budget ? `<span class="budget" data-budget="${r.id}" data-value="${r.daily_budget}" data-moeda="${esc(r.currency || 'BRL')}" data-name="${esc(r.name)}">${moneyConta(r.daily_budget, r.currency, r.fx)}<span class="dim">/dia</span></span>`
+    : r.lifetime_budget ? `${moneyConta(r.lifetime_budget, r.currency, r.fx)} <span class="dim">total</span>` : `<span class="dim">${level === 'adset' ? 'CBO' : level === 'campaign' ? 'ABO' : '—'}</span>`;
   return `<tr class="${sel.has(r.id) ? 'sel' : ''}">
     <td class="l sticky-col"><div class="row" style="gap:10px;flex-wrap:nowrap">
       <input type="checkbox" class="check" data-selid="${esc(r.id)}" ${sel.has(r.id) ? 'checked' : ''}>
@@ -992,6 +999,13 @@ async function pageTaxes(c) {
         <button class="btn primary" id="saveTax">Salvar impostos</button>
       </div>
       <div class="card">
+        <h3>Câmbio <span class="sub">contas de anúncio em dólar</span></h3>
+        <p class="muted" style="margin-top:0" id="fxInfo">Carregando a cotação…</p>
+        <div class="field"><label>Acréscimo sobre a cotação (%)</label><input class="input" type="number" step="0.01" min="0" id="fxMarkup" value="${esc(s.fx_markup_pct)}"><small>IOF + spread do cartão. O gasto em dólar vira real por: cotação do dia × (1 + acréscimo).</small></div>
+        <div class="field"><label>Cotação fixa do dólar (opcional)</label><input class="input" type="number" step="0.0001" min="0" id="fxFixed" value="${esc(s.fx_usd_fixed)}" placeholder="vazio = cotação do dia"></div>
+        <button class="btn primary" id="saveFx">Salvar câmbio</button>
+      </div>
+      <div class="card">
         <h3>Taxas de gateway <span class="sub">usadas quando o webhook não informa a taxa</span></h3>
         <table style="font-size:13px"><thead><tr><th class="l nosort" style="position:static">Plataforma</th><th class="nosort" style="position:static">% por venda</th><th class="nosort" style="position:static">Fixo (R$)</th></tr></thead><tbody>
         ${Object.entries(integ.platforms).map(([k, v]) => `<tr><td class="l">${esc(v)}</td>
@@ -1023,6 +1037,9 @@ async function pageTaxes(c) {
 
   const saveSettings = async (body, msg) => { await api('/api/settings', { method: 'PUT', body }); await loadBasics(); toast(msg, 'ok'); };
   $('#saveTax', c).onclick = () => saveSettings({ tax_pct: $('#taxPct', c).value || '0', ad_tax_pct: $('#adTax', c).value || '0' }, 'Impostos salvos!');
+  const mostraFx = () => api('/api/fx').then((f) => { const el = $('#fxInfo', c); if (el) el.innerHTML = f.usd_mercado ? `Dólar hoje: <b>${BRL.format(f.usd_mercado)}</b> · usado no painel: <b>${BRL.format(f.usd_usado)}</b>` : 'Não consegui buscar a cotação agora; usando a cotação fixa, se houver.'; }).catch(() => {});
+  mostraFx();
+  $('#saveFx', c).onclick = async () => { await saveSettings({ fx_markup_pct: $('#fxMarkup', c).value || '0', fx_usd_fixed: $('#fxFixed', c).value.trim() }, 'Câmbio salvo!'); mostraFx(); };
   $('#saveFees', c).onclick = () => {
     const out = {};
     $$('[data-feepct]', c).forEach((i) => {

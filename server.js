@@ -177,6 +177,13 @@ route('PUT', '/api/settings', async (req, res, { user, body }) => {
   send(res, 200, { ok: true });
 });
 
+// Cambio usado nas contas em outra moeda
+route('GET', '/api/fx', async (req, res, { user }) => {
+  const set = await getSettings(user.id);
+  const cambio = require('./lib/cambio');
+  send(res, 200, { usd_mercado: await cambio.cotacao('USD'), usd_usado: await cambio.fator('USD', set), fx_usd_fixed: set.fx_usd_fixed, fx_markup_pct: set.fx_markup_pct });
+});
+
 // Dashboard e campanhas
 route('GET', '/api/dashboard', async (req, res, { user, query }) => {
   send(res, 200, await metrics.dashboard(user.id, { ...(await period(query, user.id)), account: query.get('account') || 'all' }));
