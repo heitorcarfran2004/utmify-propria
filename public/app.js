@@ -1,0 +1,1090 @@
+'use strict';
+/* Nome, cores e textos vem do marca.json (o servidor injeta window.MARCA no index.html) */
+const MARCA = Object.assign({ nome: 'MeuTrack', slogan: 'rastreamento de anúncios', titulo_login: '', texto_login: '', cor: '#2f6bff', cor2: '#7c3aed', id: 'meutrack' }, window.MARCA || {});
+const MARCA_ID = MARCA.id || 'painel';
+/* ================= utilidades ================= */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const money = (c) => (c == null || !isFinite(c) ? '—' : BRL.format(c / 100));
+const moneyShort = (c) => {
+  const v = c / 100;
+  if (Math.abs(v) >= 1e6) return 'R$ ' + (v / 1e6).toFixed(1).replace('.', ',') + 'M';
+  if (Math.abs(v) >= 1e3) return 'R$ ' + (v / 1e3).toFixed(1).replace('.', ',') + 'k';
+  return 'R$ ' + Math.round(v);
+};
+const num = (n) => (n == null ? '—' : Number(n).toLocaleString('pt-BR'));
+const pct = (v, d = 1) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed(d).replace('.', ',') + '%');
+const ratio = (v) => (v == null || !isFinite(v) ? '—' : v.toFixed(2).replace('.', ','));
+const cls = (v) => (v == null ? '' : v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(MARCA_ID + '_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(MARCA_ID + '_' + k, JSON.stringify(v)); } catch { /* sem storage */ } },
+};
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+const I = {
+  dash: '<path d="M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z"/>',
+  ads: '<path d="M3 11l18-8-8 18-2-8z"/>',
+  cart: '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 002 1.6h9.7a2 2 0 002-1.6L23 6H6"/>',
+  link: '<path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/>',
+  plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v4a6 6 0 01-12 0V8z"/>',
+  percent: '<line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  money: '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
+  trend: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  wallet: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2M2 10h20M6 6V4h12v2"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.5 9a9 9 0 0114.8-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2"/>',
+  cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
+  out: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  down: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.8 4H7.2a2 2 0 00-1.7 1.1z"/>',
+  chev: '<polyline points="6 9 12 15 18 9"/>',
+};
+const icon = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${I[n]}</svg>`;
+
+function toast(msg, type = '') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, {
+    method: opts.method || (opts.body ? 'POST' : 'GET'),
+    headers: opts.body ? { 'Content-Type': 'application/json' } : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && !url.startsWith('/api/auth')) { state.user = null; renderAuth(); throw new Error(j.error || 'Sessão expirada'); }
+  if (!r.ok) throw new Error(j.error || `Erro ${r.status}`);
+  return j;
+}
+
+function modal(title, bodyHtml, { okText = 'Salvar', onOk, wide = false, hideOk = false } = {}) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" style="${wide ? 'max-width:640px' : ''}"><h2>${esc(title)}</h2><div class="mbody">${bodyHtml}</div>
+    <div class="actions"><button class="btn ghost" data-x>${hideOk ? 'Fechar' : 'Cancelar'}</button>${hideOk ? '' : `<button class="btn primary" data-ok>${esc(okText)}</button>`}</div></div>`;
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  $('[data-x]', bg).onclick = close;
+  const ok = $('[data-ok]', bg);
+  if (ok) ok.onclick = async () => {
+    ok.disabled = true;
+    try { if ((await onOk?.(bg)) !== false) close(); } catch (e) { toast(e.message, 'err'); } finally { ok.disabled = false; }
+  };
+  const first = $('input, select, textarea', bg);
+  if (first) setTimeout(() => first.focus(), 30);
+  return bg;
+}
+
+function copy(text) {
+  (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => toast('Copiado!', 'ok')).catch(() => {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); toast('Copiado!', 'ok');
+  });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-copy]');
+  if (b) copy(b.dataset.copy);
+});
+
+/* ================= estado e periodo ================= */
+const state = {
+  user: null,
+  settings: null,
+  tz: -3,
+  preset: store.get('preset', 'today'),
+  from: store.get('from', null),
+  to: store.get('to', null),
+  account: store.get('account', 'all'),
+  accounts: [],
+  level: store.get('level', 'campaign'),
+  sel: { account: new Set(), campaign: new Set(), adset: new Set() },
+  sort: store.get('sort', { key: 'spend', dir: -1 }),
+  campSearch: '',
+  campStatus: store.get('campStatus', 'all'),
+  orders: { status: 'all', method: 'all', q: '', page: 1 },
+  charts: [],
+  timer: null,
+};
+
+const PRESETS = [
+  ['today', 'Hoje'], ['yesterday', 'Ontem'], ['7d', 'Últimos 7 dias'], ['14d', 'Últimos 14 dias'], ['30d', 'Últimos 30 dias'],
+  ['month', 'Este mês'], ['lastmonth', 'Mês passado'], ['custom', 'Personalizado'],
+];
+const ymd = (d) => d.toISOString().slice(0, 10);
+function todayLocal() { return new Date(Date.now() + state.tz * 3600e3); }
+function computeRange() {
+  const t = todayLocal();
+  const day = (n) => ymd(new Date(t.getTime() - n * 86400e3));
+  switch (state.preset) {
+    case 'yesterday': return [day(1), day(1)];
+    case '7d': return [day(6), day(0)];
+    case '14d': return [day(13), day(0)];
+    case '30d': return [day(29), day(0)];
+    case 'month': return [ymd(t).slice(0, 8) + '01', day(0)];
+    case 'lastmonth': {
+      const first = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, 1));
+      const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 0));
+      return [ymd(first), ymd(last)];
+    }
+    case 'custom': if (state.from && state.to) return [state.from, state.to]; return [day(0), day(0)];
+    default: return [day(0), day(0)];
+  }
+}
+const brDate = (s) => s.split('-').reverse().join('/');
+function rangeLabel() {
+  const [f, t] = computeRange();
+  const p = PRESETS.find((x) => x[0] === state.preset);
+  if (state.preset !== 'custom' && p) return p[1];
+  return f === t ? brDate(f) : `${brDate(f)} - ${brDate(t)}`;
+}
+function qs(extra = {}) {
+  const [from, to] = computeRange();
+  return new URLSearchParams({ from, to, account: state.account, ...extra }).toString();
+}
+function localTime(iso) {
+  const d = new Date(Date.parse(iso) + state.tz * 3600e3);
+  return d.toISOString().slice(0, 16).replace('T', ' ').split(' ').map((p, i) => (i === 0 ? brDate(p) : p)).join(' ');
+}
+
+/* ================= autenticacao ================= */
+async function boot() {
+  try {
+    const me = await api('/api/auth/me');
+    state.user = me.user;
+    if (!me.user) return renderAuth(!me.hasUsers, me.cadastro !== false);
+    await loadBasics();
+    renderShell();
+    route();
+  } catch (e) {
+    $('#app').innerHTML = `<div class="loading"><div>Não foi possível conectar ao servidor: ${esc(e.message)}</div></div>`;
+  }
+}
+async function loadBasics() {
+  const [s, a] = await Promise.all([api('/api/settings'), api('/api/meta/accounts')]);
+  state.settings = s;
+  state.tz = Number(s.tz_offset) || -3;
+  state.accounts = a.accounts.filter((x) => x.enabled);
+  if (state.account !== 'all' && !state.accounts.some((x) => x.id === state.account)) state.account = 'all';
+}
+
+function renderAuth(register = false, podeCadastrar = true) {
+  clearInterval(state.timer);
+  const feats = ['Faturamento, gastos, lucro e ROAS em tempo real', 'Vendas cruzadas por campanha, conjunto e anúncio', 'Liga/desliga e orçamento direto pelo painel', 'Webhooks: Wiapy, Kiwify, Hotmart, Eduzz e mais', 'Envio de compras para a API de Conversões do Meta'];
+  $('#app').innerHTML = `
+  <div class="auth">
+    <div class="auth-side">
+      <div class="brand" style="padding:0">${logo()} ${esc(MARCA.nome)}</div>
+      <div>
+        <h2>${esc(MARCA.titulo_login)}</h2>
+        <p>${esc(MARCA.texto_login)}</p>
+        <div class="auth-feats">${feats.map((f) => `<div>${icon('check')} ${f}</div>`).join('')}</div>
+      </div>
+      <div class="dim" style="font-size:12px">${esc(MARCA.nome)} · ${esc(MARCA.slogan)}</div>
+    </div>
+    <div class="auth-form">
+      <form id="authForm">
+        <h1>${register ? 'Criar sua conta' : 'Entrar'}</h1>
+        <p class="muted" style="margin:0 0 22px">${register ? 'Crie o usuário administrador do seu painel.' : 'Acesse seu painel de rastreamento.'}</p>
+        ${register ? '<div class="field"><label>Nome</label><input class="input" name="name" required></div>' : ''}
+        <div class="field"><label>E-mail</label><input class="input" type="email" name="email" required autocomplete="email"></div>
+        <div class="field"><label>Senha</label><input class="input" type="password" name="password" required minlength="6" autocomplete="${register ? 'new-password' : 'current-password'}"></div>
+        <button class="btn primary" style="width:100%;padding:11px" type="submit">${register ? 'Criar conta' : 'Entrar'}</button>
+        ${!register && !podeCadastrar ? '' : `<p class="muted" style="text-align:center;margin-top:16px">${register ? 'Já tem conta?' : 'Ainda não tem conta?'} <a href="#" id="authSwitch">${register ? 'Entrar' : 'Criar conta'}</a></p>`}
+      </form>
+    </div>
+  </div>`;
+  if ($('#authSwitch')) $('#authSwitch').onclick = (e) => { e.preventDefault(); renderAuth(!register, podeCadastrar); };
+  $('#authForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target));
+    try {
+      await api(register ? '/api/auth/register' : '/api/auth/login', { body: data });
+      boot();
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+const logo = () => `<div class="brand-logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-7 4 4 8-10"/></svg></div>`;
+
+/* ================= layout ================= */
+const PAGES = {
+  dashboard: { title: 'Resumo', icon: 'dash', render: pageDashboard, filters: true },
+  campanhas: { title: 'Campanhas', icon: 'ads', render: pageCampaigns, filters: true },
+  vendas: { title: 'Vendas', icon: 'cart', render: pageOrders, filters: true },
+  utms: { title: 'UTMs', icon: 'link', render: pageUtms },
+  integracoes: { title: 'Integrações', icon: 'plug', render: pageIntegrations },
+  taxas: { title: 'Taxas e Custos', icon: 'percent', render: pageTaxes },
+  config: { title: 'Configurações', icon: 'cog', render: pageSettings },
+};
+
+function renderShell() {
+  const u = state.user;
+  const nav = (k) => `<a href="#/${k}" data-page="${k}">${icon(PAGES[k].icon)} ${PAGES[k].title}</a>`;
+  $('#app').innerHTML = `
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">${logo()} ${esc(MARCA.nome)}</div>
+      <nav class="nav">
+        <div class="nav-label">Análise</div>
+        ${['dashboard', 'campanhas', 'vendas'].map(nav).join('')}
+        <div class="nav-label">Rastreamento</div>
+        ${['utms', 'integracoes'].map(nav).join('')}
+        <div class="nav-label">Conta</div>
+        ${['taxas', 'config'].map(nav).join('')}
+      </nav>
+      <div class="sidebar-foot">
+        <div class="avatar">${esc(u.name[0]?.toUpperCase())}</div>
+        <div class="who"><b>${esc(u.name)}</b><span>${esc(u.email)}</span></div>
+        <button class="btn ghost sm" id="logout" title="Sair">${icon('out')}</button>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button class="btn ghost sm menu-btn" id="menuBtn">${icon('menu')}</button>
+        <h1 id="pageTitle"></h1>
+        <div class="row" id="filters"></div>
+      </header>
+      <main class="content" id="content"></main>
+    </div>
+  </div>`;
+  $('#logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); state.user = null; renderAuth(); };
+  $('#menuBtn').onclick = () => $('#sidebar').classList.toggle('open');
+}
+
+function renderFilters(show) {
+  const f = $('#filters');
+  if (!show) { f.innerHTML = ''; return; }
+  const [from, to] = computeRange();
+  f.innerHTML = `
+    <select class="input" id="accSel" style="width:auto;min-width:180px">
+      <option value="all">Todas as contas</option>
+      ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === state.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+    </select>
+    <div class="date-pop">
+      <button class="btn date-btn" id="dateBtn">${icon('cal')} <span>${esc(rangeLabel())}</span> ${icon('chev')}</button>
+      <div class="pop" id="datePop">
+        ${PRESETS.filter((p) => p[0] !== 'custom').map(([k, l]) => `<button class="opt ${state.preset === k ? 'on' : ''}" data-preset="${k}">${l}</button>`).join('')}
+        <div class="custom">
+          <input type="date" class="input" id="dFrom" value="${from}">
+          <input type="date" class="input" id="dTo" value="${to}">
+          <button class="btn primary sm" id="dApply">Aplicar período</button>
+        </div>
+      </div>
+    </div>
+    <button class="btn" id="refreshBtn" title="Atualizar">${icon('refresh')}</button>`;
+  $('#accSel').onchange = (e) => { state.account = e.target.value; store.set('account', state.account); route(); };
+  $('#dateBtn').onclick = (e) => { e.stopPropagation(); $('#datePop').classList.toggle('open'); };
+  $('#datePop').onclick = (e) => e.stopPropagation();
+  $$('[data-preset]').forEach((b) => b.onclick = () => { setPreset(b.dataset.preset); });
+  $('#dApply').onclick = () => {
+    const a = $('#dFrom').value, b = $('#dTo').value;
+    if (!a || !b) return;
+    state.from = a <= b ? a : b; state.to = a <= b ? b : a;
+    store.set('from', state.from); store.set('to', state.to);
+    setPreset('custom');
+  };
+  $('#refreshBtn').onclick = () => route();
+}
+document.addEventListener('click', () => $('#datePop')?.classList.remove('open'));
+function setPreset(p) { state.preset = p; store.set('preset', p); route(); }
+
+function currentPage() {
+  const k = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
+  return PAGES[k] ? k : 'dashboard';
+}
+async function route() {
+  if (!state.user) return;
+  clearInterval(state.timer);
+  state.charts = [];
+  const k = currentPage();
+  const p = PAGES[k];
+  $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.page === k));
+  $('#sidebar')?.classList.remove('open');
+  $('#pageTitle').textContent = p.title;
+  document.title = `${p.title} · ${MARCA.nome}`;
+  renderFilters(p.filters);
+  const c = $('#content');
+  if (!c.dataset.page || c.dataset.page !== k) c.innerHTML = '<div class="loading"><div class="spin"></div></div>';
+  c.dataset.page = k;
+  try { await p.render(c); } catch (e) { c.innerHTML = `<div class="empty"><h4>Erro ao carregar</h4>${esc(e.message)}</div>`; }
+}
+window.addEventListener('hashchange', route);
+window.addEventListener('resize', debounce(() => state.charts.forEach((fn) => fn()), 150));
+
+/* ================= graficos (SVG) ================= */
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+const tip = $('#tooltip');
+function showTip(e, html) {
+  tip.innerHTML = html; tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY - h - 10;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y < 8) y = e.clientY + 16;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const hideTip = () => { tip.style.display = 'none'; };
+
+// series: [{ key, label, color, area }]
+function lineChart(el, data, series, { label, fmt = moneyShort, tipFmt = money } = {}) {
+  const draw = () => {
+    const W = el.clientWidth || 600, H = el.clientHeight || 260;
+    const pad = { l: 62, r: 12, t: 12, b: 26 };
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    let max = 0, min = 0;
+    for (const d of data) for (const s of series) { max = Math.max(max, d[s.key]); min = Math.min(min, d[s.key]); }
+    max = niceMax(max); min = min < 0 ? -niceMax(-min) : 0;
+    const y = (v) => pad.t + ih - ((v - min) / (max - min || 1)) * ih;
+    const x = (i) => pad.l + (data.length <= 1 ? iw / 2 : (i / (data.length - 1)) * iw);
+    const ticks = 4;
+    let g = '';
+    for (let i = 0; i <= ticks; i++) {
+      const v = min + ((max - min) * i) / ticks;
+      g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${v === 0 ? '' : 'stroke-dasharray="3 4"'}/>`;
+      g += `<text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
+    }
+    const step = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor(iw / 70))));
+    data.forEach((d, i) => { if (i % step === 0 || i === data.length - 1) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(label(d))}</text>`; });
+    let defs = '', paths = '';
+    series.forEach((s, si) => {
+      const pts = data.map((d, i) => `${x(i).toFixed(1)},${y(d[s.key]).toFixed(1)}`);
+      if (s.area) {
+        defs += `<linearGradient id="g${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".35"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
+        paths += `<path d="M${pts.join('L')}L${x(data.length - 1)},${y(Math.max(0, min))}L${x(0)},${y(Math.max(0, min))}Z" fill="url(#g${si})"/>`;
+      }
+      paths += `<path d="M${pts.join('L')}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (data.length <= 31) paths += data.map((d, i) => `<circle cx="${x(i)}" cy="${y(d[s.key])}" r="2.5" fill="${s.color}"/>`).join('');
+    });
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><defs>${defs}</defs>${g}${paths}<line id="hov" y1="${pad.t}" y2="${pad.t + ih}" stroke="var(--line2)" style="display:none"/><rect x="${pad.l}" y="${pad.t}" width="${iw}" height="${ih}" fill="transparent" id="ov"/></svg>`;
+    const ov = $('#ov', el), hov = $('#hov', el);
+    ov.onmousemove = (e) => {
+      const r = el.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(data.length - 1, Math.round(((px - pad.l) / iw) * (data.length - 1))));
+      hov.setAttribute('x1', x(i)); hov.setAttribute('x2', x(i)); hov.style.display = '';
+      showTip(e, `<b>${esc(label(data[i], true))}</b>` + series.map((s) => `<div><span style="color:${s.color}">● ${s.label}</span><span>${tipFmt(data[i][s.key])}</span></div>`).join(''));
+    };
+    ov.onmouseleave = () => { hov.style.display = 'none'; hideTip(); };
+  };
+  draw();
+  state.charts.push(draw);
+}
+
+function barChart(el, data, { value, label, color = 'var(--blue)', fmt = num, tipHtml }) {
+  const draw = () => {
+    const W = el.clientWidth || 600, H = el.clientHeight || 200;
+    const pad = { l: 36, r: 6, t: 10, b: 22 };
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    const max = niceMax(Math.max(...data.map(value), 1));
+    const bw = iw / data.length;
+    let g = '';
+    for (let i = 0; i <= 3; i++) {
+      const v = (max * i) / 3, yy = pad.t + ih - (v / max) * ih;
+      g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${yy}" y2="${yy}" stroke="var(--line)" stroke-dasharray="3 4"/><text x="${pad.l - 6}" y="${yy + 4}" text-anchor="end">${fmt(v)}</text>`;
+    }
+    data.forEach((d, i) => {
+      const h = (value(d) / max) * ih;
+      g += `<rect data-i="${i}" x="${pad.l + i * bw + bw * 0.18}" y="${pad.t + ih - h}" width="${bw * 0.64}" height="${Math.max(h, value(d) ? 2 : 0)}" rx="3" fill="${color}" opacity=".9"/>`;
+      g += `<rect data-i="${i}" x="${pad.l + i * bw}" y="${pad.t}" width="${bw}" height="${ih}" fill="transparent"/>`;
+      if (data.length <= 12 || i % 2 === 0) g += `<text x="${pad.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(label(d, i))}</text>`;
+    });
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
+    $$('rect[data-i]', el).forEach((r) => {
+      r.onmousemove = (e) => showTip(e, tipHtml(data[r.dataset.i], Number(r.dataset.i)));
+      r.onmouseleave = hideTip;
+    });
+  };
+  draw();
+  state.charts.push(draw);
+}
+
+function donut(segments) {
+  const total = segments.reduce((t, s) => t + s.value, 0) || 1;
+  const R = 52, C = 2 * Math.PI * R;
+  let off = 0;
+  const arcs = segments.map((s) => {
+    const len = (s.value / total) * C;
+    const a = `<circle r="${R}" cx="70" cy="70" fill="none" stroke="${s.color}" stroke-width="16" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;
+    off += len;
+    return a;
+  }).join('');
+  return `<svg viewBox="0 0 140 140"><circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--bg2)" stroke-width="16"/>${arcs}</svg>`;
+}
+
+/* ================= paginas ================= */
+const kpi = (label, value, { hint = '', ico, color = 'var(--blue)', klass = '', vclass = '' } = {}) => `
+  <div class="card kpi ${klass}">
+    ${ico ? `<div class="ico" style="background:color-mix(in srgb, ${color} 15%, transparent);color:${color}">${icon(ico)}</div>` : ''}
+    <div class="label">${label}</div>
+    <div class="value ${vclass}">${value}</div>
+    ${hint ? `<div class="hint">${hint}</div>` : ''}
+  </div>`;
+
+const METHOD_INFO = {
+  pix: { name: 'Pix', color: '#06b6d4' },
+  credit_card: { name: 'Cartão de crédito', color: MARCA.cor },
+  boleto: { name: 'Boleto', color: '#f59e0b' },
+  other: { name: 'Outros', color: '#8a97b8' },
+};
+
+async function pageDashboard(c) {
+  const d = await api('/api/dashboard?' + qs());
+  const k = d.cards;
+  const [from, to] = computeRange();
+  const noData = !k.total_count && !k.spend;
+  const noAccounts = !state.accounts.length;
+
+  c.innerHTML = `
+    ${noData ? `<div class="alert" style="margin-bottom:14px">${noAccounts
+      ? `Nenhuma conta de anúncio conectada ainda. <a href="#/integracoes">Conecte o Meta Ads e suas plataformas</a> ou <a href="#" id="loadDemo">carregue dados de demonstração</a> para ver o painel funcionando.`
+      : 'Nenhuma venda ou gasto no período selecionado.'}</div>` : ''}
+    <div class="grid kpis">
+      ${kpi('Faturamento Líquido', money(k.revenue_net), { ico: 'money', klass: 'hl big', hint: `Bruto: ${money(k.revenue_gross)}` })}
+      ${kpi('Gastos com anúncios', money(k.spend), { ico: 'ads', color: 'var(--red)', hint: k.ad_taxes ? `Inclui ${money(k.ad_taxes)} de imposto` : `${num(k.impressions)} impressões` })}
+      ${kpi('ROAS', ratio(k.roas), { ico: 'target', color: 'var(--purple)', vclass: k.roas == null ? '' : k.roas >= 1 ? 'pos' : 'neg', hint: 'Faturamento líquido ÷ gastos' })}
+      ${kpi('Lucro', money(k.profit), { ico: 'trend', color: 'var(--green)', vclass: cls(k.profit), hint: `Margem ${pct(k.margin)}` })}
+    </div>
+    <div class="grid kpis section">
+      ${kpi('Vendas aprovadas', num(k.approved_count), { ico: 'cart', color: 'var(--cyan)', hint: `Aprovação geral ${pct(k.approval_rate)}` })}
+      ${kpi('Vendas pendentes', money(k.pending_amount), { ico: 'clock', color: 'var(--yellow)', hint: `${num(k.pending_count)} pedidos aguardando pagamento` })}
+      ${kpi('ROI', pct(k.roi), { ico: 'percent', color: 'var(--blue2)', vclass: cls(k.roi), hint: 'Lucro ÷ (gastos + custos)' })}
+      ${kpi('CPA', money(k.cpa), { ico: 'wallet', color: 'var(--purple)', hint: `Ticket médio ${money(k.ticket)}` })}
+    </div>
+    <div class="grid mini-kpis section">
+      ${kpi('Reembolsos', money(k.refunded_amount), { hint: `${num(k.refunded_count)} · taxa ${pct(k.refund_rate)}` })}
+      ${kpi('Chargebacks', money(k.chargeback_amount), { hint: `${num(k.chargeback_count)} · taxa ${pct(k.chargeback_rate)}` })}
+      ${kpi('Taxas de gateway', money(k.gateway_fees))}
+      ${kpi('Impostos', money(k.taxes))}
+      ${kpi('Custos de produto', money(k.product_costs))}
+      ${kpi('Despesas adicionais', money(k.expenses))}
+    </div>
+    <div class="grid charts section">
+      <div class="card">
+        <h3>${from === to ? 'Vendas por horário' : 'Faturamento x Gastos x Lucro'}
+          <span class="sub legend">${from === to
+            ? '<span><i style="background:var(--blue)"></i>Faturamento líquido</span>'
+            : '<span><i style="background:var(--blue)"></i>Faturamento</span><span><i style="background:#ef4444"></i>Gastos</span><span><i style="background:#22c55e"></i>Lucro</span>'}</span></h3>
+        <div class="chart" id="mainChart"></div>
+      </div>
+      <div class="card">
+        <h3>Vendas por pagamento</h3>
+        <div class="donut-wrap" id="methods"></div>
+      </div>
+    </div>
+    <div class="grid three section">
+      <div class="card"><h3>Funil</h3><div class="funnel" id="funnel"></div></div>
+      <div class="card"><h3>Vendas por produto</h3><div class="bar-list" id="products"></div></div>
+      <div class="card"><h3>Vendas por origem <span class="sub">utm_source</span></h3><div class="bar-list" id="sources"></div></div>
+    </div>
+    ${from !== to ? `<div class="card section"><h3>Vendas por horário <span class="sub">período inteiro</span></h3><div class="chart" style="height:200px" id="hourChart"></div></div>` : ''}
+    <div class="grid mini-kpis section">
+      ${kpi('CPM', money(k.cpm))}
+      ${kpi('CTR (link)', pct(k.ctr, 2))}
+      ${kpi('CPC (link)', money(k.cpc))}
+      ${kpi('Custo por IC', money(k.cpi))}
+      ${kpi('Conversão IC → venda', pct(k.conv_rate))}
+      ${kpi('Compras no Meta', num(k.fb_purchases), { hint: 'Reportadas pelo pixel' })}
+    </div>`;
+
+  $('#loadDemo')?.addEventListener('click', async (e) => { e.preventDefault(); await loadDemoData(); });
+
+  const hourTip = (h, i) => `<b>${String(i).padStart(2, '0')}:00 - ${String(i).padStart(2, '0')}:59</b><div><span>Vendas</span><span>${num(h.count)}</span></div><div><span>Faturamento</span><span>${money(h.revenue)}</span></div>`;
+  if (from === to) {
+    barChart($('#mainChart'), d.hourly, { value: (h) => h.revenue, label: (h, i) => String(i).padStart(2, '0') + 'h', fmt: moneyShort, tipHtml: hourTip });
+  } else {
+    lineChart($('#mainChart'), d.daily, [
+      { key: 'revenue', label: 'Faturamento', color: MARCA.cor, area: true },
+      { key: 'spend', label: 'Gastos', color: '#ef4444' },
+      { key: 'profit', label: 'Lucro', color: '#22c55e' },
+    ], { label: (x, long) => (long ? brDate(x.date) : brDate(x.date).slice(0, 5)) });
+    barChart($('#hourChart'), d.hourly, { value: (h) => h.count, label: (h, i) => String(i).padStart(2, '0') + 'h', tipHtml: hourTip });
+  }
+
+  const ms = Object.entries(d.methods).sort((a, b) => b[1].approved_amount - a[1].approved_amount);
+  $('#methods').innerHTML = ms.length ? `${donut(ms.map(([m, v]) => ({ value: v.approved_amount, color: METHOD_INFO[m]?.color || '#888' })))}
+    <div class="grow">${ms.map(([m, v]) => `<div class="method"><i class="dot" style="background:${METHOD_INFO[m]?.color}"></i>
+      <div class="name">${METHOD_INFO[m]?.name || m}<small>Aprovação ${pct(v.rate)} (${v.approved_count}/${v.total_count})</small></div>
+      <div class="val">${money(v.approved_amount)}</div></div>`).join('')}</div>` : '<div class="empty" style="padding:30px;width:100%">Sem vendas no período</div>';
+
+  const f = d.funnel;
+  const steps = [['Impressões', f.impressions], ['Cliques no link', f.link_clicks], ['Visualizações da página', f.lpv], ['Checkouts iniciados', f.ic], ['Vendas', f.sales]];
+  $('#funnel').innerHTML = steps.map(([l, v], i) => {
+    const w = steps[0][1] ? Math.max(2, (Math.log10(v + 1) / Math.log10(steps[0][1] + 1)) * 100) : 0;
+    const rate = i && steps[i - 1][1] ? v / steps[i - 1][1] : null;
+    return `<div class="step"><span class="muted">${l}</span><div class="bar"><i style="width:${w}%">${num(v)}</i></div><span class="rate">${i ? pct(rate) : ''}</span></div>`;
+  }).join('');
+
+  const bars = (list) => {
+    if (!list.length) return '<div class="dim">Sem vendas no período</div>';
+    const max = list[0].revenue || 1;
+    return list.map((p) => `<div class="bar-item"><div class="top"><span>${esc(p.name)}</span><span><b>${money(p.revenue)}</b> <span class="dim">· ${p.count}</span></span></div><div class="bar"><i style="width:${(p.revenue / max) * 100}%"></i></div></div>`).join('');
+  };
+  $('#products').innerHTML = bars(d.products);
+  $('#sources').innerHTML = bars(d.sources);
+
+  // atualizacao automatica a cada 60s quando o periodo inclui hoje
+  if (to >= ymd(todayLocal())) state.timer = setInterval(() => { if (currentPage() === 'dashboard' && !document.hidden) route(); }, 60000);
+}
+
+async function loadDemoData() {
+  toast('Gerando dados de demonstração...');
+  const r = await api('/api/demo/load', { method: 'POST' });
+  await loadBasics();
+  toast(`Pronto! ${num(r.orders)} pedidos de exemplo criados.`, 'ok');
+  route();
+}
+
+/* ---------- Campanhas ---------- */
+const LEVELS = [['account', 'Contas'], ['campaign', 'Campanhas'], ['adset', 'Conjuntos'], ['ad', 'Anúncios']];
+const COLS = [
+  { key: 'budget', label: 'Orçamento', fmt: null },
+  { key: 'sales', label: 'Vendas', fmt: num },
+  { key: 'pending', label: 'Pendentes', fmt: num },
+  { key: 'cpa', label: 'CPA', fmt: money },
+  { key: 'spend', label: 'Gastos', fmt: money },
+  { key: 'revenue', label: 'Faturamento', fmt: money },
+  { key: 'profit', label: 'Lucro', fmt: money, color: true },
+  { key: 'roas', label: 'ROAS', fmt: ratio, roas: true },
+  { key: 'margin', label: 'Margem', fmt: (v) => pct(v), color: true },
+  { key: 'roi', label: 'ROI', fmt: (v) => pct(v), color: true },
+  { key: 'ic', label: 'IC', fmt: num },
+  { key: 'cpi', label: 'Custo/IC', fmt: money },
+  { key: 'conv_rate', label: 'Conv. IC', fmt: (v) => pct(v) },
+  { key: 'cpc', label: 'CPC', fmt: money },
+  { key: 'ctr', label: 'CTR', fmt: (v) => pct(v, 2) },
+  { key: 'cpm', label: 'CPM', fmt: money },
+  { key: 'impressions', label: 'Impressões', fmt: num },
+  { key: 'link_clicks', label: 'Cliques', fmt: num },
+  { key: 'fb_purchases', label: 'Compras (Meta)', fmt: num },
+];
+
+function parentsFor(level) {
+  const s = state.sel;
+  if (level === 'campaign') return [...s.account];
+  if (level === 'adset') return s.campaign.size ? [...s.campaign] : [...s.account];
+  if (level === 'ad') return s.adset.size ? [...s.adset] : s.campaign.size ? [...s.campaign] : [...s.account];
+  return [];
+}
+
+async function pageCampaigns(c) {
+  const level = state.level;
+  const data = await api('/api/campaigns?' + qs({ level, parents: parentsFor(level).join(',') }));
+  const hasAccounts = state.accounts.length > 0;
+  const sel = state.sel[level];
+
+  let rows = data.rows;
+  const q = state.campSearch.trim().toLowerCase();
+  if (q) rows = rows.filter((r) => (r.name || '').toLowerCase().includes(q) || String(r.id).includes(q));
+  if (state.campStatus !== 'all' && level !== 'account') rows = rows.filter((r) => (state.campStatus === 'active') === (r.effective_status === 'ACTIVE'));
+  const { key, dir } = state.sort;
+  const sortVal = (r) => (key === 'name' ? (r.name || '').toLowerCase() : key === 'budget' ? (r.daily_budget || r.lifetime_budget || 0) : (r[key] ?? -Infinity));
+  rows = [...rows].sort((a, b) => { const x = sortVal(a), y = sortVal(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+
+  const lastSync = state.accounts.map((a) => a.last_sync).filter(Boolean).sort().pop();
+  const errors = state.accounts.filter((a) => a.last_error);
+
+  c.innerHTML = `
+    <div class="tabs">${LEVELS.map(([l, n]) => `<button data-level="${l}" class="${l === level ? 'on' : ''}">${n}${state.sel[l]?.size ? `<span class="count">${state.sel[l].size}</span>` : ''}</button>`).join('')}</div>
+    ${errors.length ? `<div class="alert warn" style="margin-bottom:12px">Erro ao sincronizar ${errors.map((a) => `<b>${esc(a.name)}</b>: ${esc(a.last_error)}`).join(' · ')}</div>` : ''}
+    <div class="row" style="margin-bottom:14px">
+      <input class="input" id="campSearch" placeholder="Buscar por nome ou ID..." style="max-width:300px" value="${esc(state.campSearch)}">
+      ${level !== 'account' ? `<div class="seg" id="statusSeg">${[['all', 'Todos'], ['active', 'Ativos'], ['paused', 'Pausados']].map(([k, l]) => `<button data-st="${k}" class="${state.campStatus === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
+      ${parentsFor(level).length ? `<button class="btn sm ghost" id="clearSel">Limpar filtros de seleção ✕</button>` : ''}
+      <div class="grow"></div>
+      <span class="dim" style="font-size:12px">${lastSync ? 'Sincronizado ' + localTime(lastSync) : ''}</span>
+      <button class="btn" id="syncBtn" ${hasAccounts ? '' : 'disabled'}>${icon('refresh')} Sincronizar Meta</button>
+    </div>
+    ${!hasAccounts ? `<div class="card empty">${icon('ads')}<h4>Nenhuma conta de anúncio ativa</h4><p>Conecte seu perfil do Facebook em <a href="#/integracoes">Integrações</a> e ative as contas de anúncio,<br>ou <a href="#" id="loadDemo2">carregue dados de demonstração</a>.</p></div>` : `
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th class="l sticky-col nosort" style="width:1%">${level !== 'account' ? '' : ''}</th>
+          <th class="l ${key === 'name' ? 'sorted' : ''}" data-sort="name">Nome ${key === 'name' ? (dir > 0 ? '↑' : '↓') : ''}</th>
+          ${COLS.map((col) => (col.key === 'budget' && level === 'account' ? '' : `<th data-sort="${col.key}" class="${key === col.key ? 'sorted' : ''}">${col.label} ${key === col.key ? (dir > 0 ? '↑' : '↓') : ''}</th>`)).join('')}
+        </tr></thead>
+        <tbody>${rows.length ? rows.map((r) => campRow(r, level, sel)).join('') : `<tr><td colspan="${COLS.length + 2}" class="empty" style="text-align:center">Nenhum item com dados no período.</td></tr>`}</tbody>
+        <tfoot><tr><td class="sticky-col"></td><td class="l">Total (${rows.length})</td>${COLS.map((col) => (col.key === 'budget' ? (level === 'account' ? '' : '<td></td>') : `<td class="${col.color ? cls(data.total[col.key]) : col.roas ? (data.total.roas >= 1 ? 'pos' : data.total.roas != null ? 'neg' : '') : ''}">${col.fmt(data.total[col.key])}</td>`)).join('')}</tr></tfoot>
+      </table>
+    </div>
+    ${data.unattributed.sales ? `<p class="dim" style="font-size:12px;margin-top:10px">+ ${num(data.unattributed.sales)} vendas (${money(data.unattributed.revenue)}) sem atribuição a anúncios no período — verifique se os parâmetros de UTM estão configurados em <a href="#/utms">UTMs</a>.</p>` : ''}`}`;
+
+  $$('[data-level]', c).forEach((b) => b.onclick = () => { state.level = b.dataset.level; store.set('level', state.level); route(); });
+  const search = $('#campSearch', c);
+  search.oninput = debounce(() => { state.campSearch = search.value; pageCampaigns(c).then(() => { const s = $('#campSearch', c); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }); }, 250);
+  $$('[data-st]', c).forEach((b) => b.onclick = () => { state.campStatus = b.dataset.st; store.set('campStatus', state.campStatus); pageCampaigns(c); });
+  $('#clearSel', c)?.addEventListener('click', () => { state.sel.account.clear(); state.sel.campaign.clear(); state.sel.adset.clear(); pageCampaigns(c); });
+  $('#loadDemo2', c)?.addEventListener('click', async (e) => { e.preventDefault(); await loadDemoData(); });
+  $('#syncBtn', c).onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.innerHTML = '<span class="spin"></span> Sincronizando...';
+    try {
+      const r = await api('/api/meta/sync', { body: { days: 7 } });
+      const errs = (r.results || []).filter((x) => x.error);
+      if (errs.length) toast(`Erro: ${errs[0].error}`, 'err'); else toast('Dados do Meta atualizados!', 'ok');
+      await loadBasics();
+    } catch (err) { toast(err.message, 'err'); }
+    pageCampaigns(c);
+  };
+  $$('th[data-sort]', c).forEach((th) => th.onclick = () => {
+    const k = th.dataset.sort;
+    state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : (k === 'name' ? 1 : -1) };
+    store.set('sort', state.sort);
+    pageCampaigns(c);
+  });
+  $$('input[data-selid]', c).forEach((ch) => ch.onchange = () => {
+    if (ch.checked) sel.add(ch.dataset.selid); else sel.delete(ch.dataset.selid);
+    ch.closest('tr').classList.toggle('sel', ch.checked);
+    $(`[data-level="${level}"]`, c).innerHTML = `${LEVELS.find((l) => l[0] === level)[1]}${sel.size ? `<span class="count">${sel.size}</span>` : ''}`;
+  });
+  $$('[data-drill]', c).forEach((a) => a.onclick = (e) => {
+    e.preventDefault();
+    const next = { account: 'campaign', campaign: 'adset', adset: 'ad' }[level];
+    if (!next) return;
+    sel.clear(); sel.add(a.dataset.drill);
+    if (level === 'account') { state.sel.campaign.clear(); state.sel.adset.clear(); }
+    if (level === 'campaign') state.sel.adset.clear();
+    state.level = next; store.set('level', next);
+    route();
+  });
+  $$('input[data-toggle]', c).forEach((t) => t.onchange = async () => {
+    const status = t.checked ? 'ACTIVE' : 'PAUSED';
+    t.disabled = true;
+    try {
+      await api(`/api/meta/entity/${t.dataset.toggle}/status`, { body: { status } });
+      toast(status === 'ACTIVE' ? 'Ativado no Meta Ads' : 'Pausado no Meta Ads', 'ok');
+    } catch (err) { t.checked = !t.checked; toast(err.message, 'err'); }
+    t.disabled = false;
+  });
+  $$('[data-budget]', c).forEach((b) => b.onclick = () => {
+    const cur = Number(b.dataset.value) / 100;
+    modal('Alterar orçamento diário', `<p class="muted" style="margin-top:0">${esc(b.dataset.name)}</p>
+      <div class="field"><label>Novo orçamento diário (R$)</label><input class="input" id="newBudget" type="number" min="1" step="0.01" value="${cur.toFixed(2)}"></div>
+      <div class="row">${[-20, -10, 10, 20, 50].map((p) => `<button class="btn sm" data-bump="${p}">${p > 0 ? '+' : ''}${p}%</button>`).join('')}</div>`, {
+      onOk: async (m) => {
+        const v = Math.round(Number($('#newBudget', m).value) * 100);
+        await api(`/api/meta/entity/${b.dataset.budget}/budget`, { body: { daily_budget: v } });
+        toast('Orçamento atualizado!', 'ok');
+        pageCampaigns(c);
+      },
+    });
+    $$('[data-bump]').forEach((x) => x.onclick = () => { $('#newBudget').value = (cur * (1 + Number(x.dataset.bump) / 100)).toFixed(2); });
+  });
+}
+
+function campRow(r, level, sel) {
+  const active = r.effective_status === 'ACTIVE';
+  const statusLabel = { ACTIVE: 'Ativo', PAUSED: 'Pausado', CAMPAIGN_PAUSED: 'Campanha pausada', ADSET_PAUSED: 'Conjunto pausado', ARCHIVED: 'Arquivado', DELETED: 'Excluído', WITH_ISSUES: 'Com problemas', DISAPPROVED: 'Reprovado', PENDING_REVIEW: 'Em análise', IN_PROCESS: 'Processando' }[r.effective_status] || r.effective_status || '';
+  const sub = level === 'adset' ? r.campaign_name : level === 'ad' ? r.adset_name : level === 'account' ? r.id : statusLabel;
+  const budget = r.daily_budget ? `<span class="budget" data-budget="${r.id}" data-value="${r.daily_budget}" data-name="${esc(r.name)}">${money(r.daily_budget)}<span class="dim">/dia</span></span>`
+    : r.lifetime_budget ? `${money(r.lifetime_budget)} <span class="dim">total</span>` : `<span class="dim">${level === 'adset' ? 'CBO' : level === 'campaign' ? 'ABO' : '—'}</span>`;
+  return `<tr class="${sel.has(r.id) ? 'sel' : ''}">
+    <td class="l sticky-col"><div class="row" style="gap:10px;flex-wrap:nowrap">
+      <input type="checkbox" class="check" data-selid="${esc(r.id)}" ${sel.has(r.id) ? 'checked' : ''}>
+      ${level !== 'account' ? `<label class="switch" title="${esc(statusLabel)}"><input type="checkbox" data-toggle="${esc(r.id)}" ${r.status === 'ACTIVE' ? 'checked' : ''}><span></span></label>` : ''}
+    </div></td>
+    <td class="l"><div class="name-cell"><div class="nm">${level !== 'ad' ? `<a href="#" data-drill="${esc(r.id)}"><b>${esc(r.name)}</b></a>` : `<b>${esc(r.name)}</b>`}<small>${esc(sub || '')}${level !== 'account' && level !== 'campaign' && !active ? ` · ${esc(statusLabel)}` : ''}</small></div></div></td>
+    ${COLS.map((col) => {
+      if (col.key === 'budget') return level === 'account' ? '' : `<td>${budget}</td>`;
+      const v = r[col.key];
+      const k = col.color ? cls(v) : col.roas ? (v == null ? '' : v >= 1 ? 'pos' : 'neg') : '';
+      return `<td class="${k}">${col.fmt(v)}</td>`;
+    }).join('')}
+  </tr>`;
+}
+
+/* ---------- Vendas ---------- */
+const STATUS = { approved: 'Aprovada', pending: 'Pendente', refunded: 'Reembolsada', chargeback: 'Chargeback', refused: 'Recusada' };
+async function pageOrders(c) {
+  const o = state.orders;
+  const d = await api('/api/orders?' + qs({ status: o.status, method: o.method, q: o.q, page: o.page }));
+  c.innerHTML = `
+    <div class="row" style="margin-bottom:14px">
+      <input class="input" id="oq" placeholder="Buscar cliente, e-mail, produto, campanha..." style="max-width:320px" value="${esc(o.q)}">
+      <select class="input" id="ost" style="width:auto"><option value="all">Todos os status</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select class="input" id="omt" style="width:auto"><option value="all">Todos os pagamentos</option>${Object.entries(METHOD_INFO).map(([k, v]) => `<option value="${k}" ${o.method === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <a class="btn" href="/api/orders.csv?${qs({ status: o.status, method: o.method, q: o.q })}">${icon('down')} Exportar CSV</a>
+    </div>
+    ${d.rows.length ? `<div class="table-wrap"><table>
+      <thead><tr><th class="l nosort">Data</th><th class="l nosort">Produto</th><th class="l nosort">Cliente</th><th class="l nosort">Status</th><th class="l nosort">Pagamento</th><th class="nosort">Valor</th><th class="nosort">Líquido</th><th class="l nosort">Origem</th><th class="l nosort">Campanha</th><th class="l nosort">Anúncio</th></tr></thead>
+      <tbody>${d.rows.map((r, i) => `<tr data-i="${i}" style="cursor:pointer">
+        <td class="l">${localTime(r.created_at)}</td>
+        <td class="l">${esc(r.product_name)}</td>
+        <td class="l">${esc(r.customer_name || '—')}<br><small class="dim">${esc(r.customer_email || '')}</small></td>
+        <td class="l"><span class="badge ${r.status}">${STATUS[r.status] || r.status}</span></td>
+        <td class="l">${METHOD_INFO[r.payment_method]?.name || r.payment_method}</td>
+        <td>${money(r.amount)}</td><td>${money(r.net)}</td>
+        <td class="l">${esc(r.utm_source || '—')}</td>
+        <td class="l" style="max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc((r.utm_campaign || '—').split('|')[0])}</td>
+        <td class="l" style="max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc((r.utm_content || '—').split('|')[0])}</td>
+      </tr>`).join('')}</tbody></table></div>
+      <div class="pager"><span>${num(d.total)} pedidos</span><div class="row">
+        <button class="btn sm" id="prev" ${d.page <= 1 ? 'disabled' : ''}>Anterior</button><span>Página ${d.page} de ${d.pages}</span><button class="btn sm" id="next" ${d.page >= d.pages ? 'disabled' : ''}>Próxima</button>
+      </div></div>`
+    : `<div class="card empty">${icon('inbox')}<h4>Nenhuma venda encontrada</h4><p>As vendas chegam pelos webhooks configurados em <a href="#/integracoes">Integrações</a>.</p></div>`}`;
+
+  const reload = () => pageOrders(c);
+  const q = $('#oq', c);
+  q.oninput = debounce(() => { o.q = q.value; o.page = 1; reload().then(() => { const s = $('#oq', c); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }); }, 300);
+  $('#ost', c).onchange = (e) => { o.status = e.target.value; o.page = 1; reload(); };
+  $('#omt', c).onchange = (e) => { o.method = e.target.value; o.page = 1; reload(); };
+  $('#prev', c)?.addEventListener('click', () => { o.page--; reload(); });
+  $('#next', c)?.addEventListener('click', () => { o.page++; reload(); });
+  $$('tbody tr[data-i]', c).forEach((tr) => tr.onclick = () => orderDetail(d.rows[tr.dataset.i]));
+}
+function orderDetail(r) {
+  const line = (k, v) => `<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap"><span class="muted">${k}</span><span style="text-align:right;word-break:break-all">${v}</span></div>`;
+  modal(`Pedido ${r.external_id}`, [
+    line('Status', `<span class="badge ${r.status}">${STATUS[r.status]}</span>`),
+    line('Plataforma', esc(r.platform)),
+    line('Data', localTime(r.created_at)),
+    r.approved_at ? line('Aprovado em', localTime(r.approved_at)) : '',
+    line('Produto', esc(r.product_name)),
+    line('Valor', money(r.amount)),
+    line('Taxa do gateway', money(r.fee)),
+    line('Pagamento', METHOD_INFO[r.payment_method]?.name || r.payment_method),
+    line('Cliente', esc(r.customer_name || '—')),
+    line('E-mail', esc(r.customer_email || '—')),
+    line('Telefone', esc(r.customer_phone || '—')),
+    line('utm_source', esc(r.utm_source || '—')),
+    line('utm_campaign', esc(r.utm_campaign || '—')),
+    line('utm_medium', esc(r.utm_medium || '—')),
+    line('utm_content', esc(r.utm_content || '—')),
+    line('utm_term', esc(r.utm_term || '—')),
+    r.src ? line('src', esc(r.src)) : '',
+    r.sck ? line('sck', esc(r.sck)) : '',
+    r.capi_status ? line('API de Conversões', esc(r.capi_status)) : '',
+  ].join(''), { hideOk: true, wide: true });
+}
+
+/* ---------- UTMs ---------- */
+const META_UTM = 'utm_source=FB&utm_campaign={{campaign.name}}|{{campaign.id}}&utm_medium={{adset.name}}|{{adset.id}}&utm_content={{ad.name}}|{{ad.id}}&utm_term={{placement}}';
+const copyBox = (text) => `<div class="copy-row"><div class="code">${esc(text)}</div><button class="btn" data-copy="${esc(text)}">${icon('copy')} Copiar</button></div>`;
+async function pageUtms(c) {
+  const base = state.settings.base_url;
+  const script = `<script src="${base}/utms.js" async></script>`;
+  c.innerHTML = `
+    <div class="grid two">
+      <div class="card">
+        <h3>1. Parâmetros de URL no Meta Ads</h3>
+        <p class="muted" style="margin-top:0">Cole este texto no campo <b>Parâmetros de URL</b> de <b>todos os anúncios</b> (nível do anúncio → Rastreamento). É ele que liga cada venda à campanha, conjunto e anúncio exatos.</p>
+        ${copyBox(META_UTM)}
+        <ol class="steps" style="margin-top:16px">
+          <li>No Gerenciador de Anúncios, selecione os anúncios e clique em <b>Editar</b>.</li>
+          <li>Role até <b>Rastreamento → Parâmetros de URL</b> e cole o texto acima.</li>
+          <li>Publique. Dica: dá para editar vários anúncios de uma vez.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>2. Script de UTMs na página</h3>
+        <p class="muted" style="margin-top:0">Cole no <b>&lt;head&gt;</b> da sua página de vendas / presell. Ele guarda as UTMs e repassa automaticamente para os links do checkout (inclusive <b>src/sck</b> da Hotmart).</p>
+        ${copyBox(script)}
+        <div class="alert warn" style="margin-top:14px">O script precisa ser carregado de um endereço público. Configure a <b>URL pública</b> do seu servidor em <a href="#/config">Configurações</a> (hoje: <b>${esc(base)}</b>).</div>
+      </div>
+    </div>
+    <div class="grid two section">
+      <div class="card">
+        <h3>Gerador de link com UTM</h3>
+        <div class="field"><label>Origem</label><select class="input" id="gSrc">
+          <option value="FB">Facebook / Instagram Ads (parâmetros dinâmicos)</option>
+          <option value="google">Google Ads</option><option value="tiktok">TikTok Ads</option><option value="kwai">Kwai Ads</option><option value="manual">Manual</option></select></div>
+        <div class="field"><label>URL da página</label><input class="input" id="gUrl" placeholder="https://seusite.com/oferta"></div>
+        <div id="gManual" style="display:none">
+          <div class="two grid"><div class="field"><label>utm_source</label><input class="input" id="mS" value="instagram"></div><div class="field"><label>utm_campaign</label><input class="input" id="mC" value="bio"></div></div>
+          <div class="two grid"><div class="field"><label>utm_medium</label><input class="input" id="mM"></div><div class="field"><label>utm_content</label><input class="input" id="mT"></div></div>
+        </div>
+        <div class="field"><label>Resultado</label><div id="gOut"></div></div>
+      </div>
+      <div class="card">
+        <h3>Testar URL</h3>
+        <p class="muted" style="margin-top:0">Cole a URL de destino de um anúncio (ou de uma venda) para conferir se os IDs estão sendo capturados.</p>
+        <div class="field"><input class="input" id="tUrl" placeholder="https://seusite.com/?utm_source=FB&utm_campaign=..."></div>
+        <div id="tOut"></div>
+      </div>
+    </div>`;
+
+  const TEMPL = {
+    FB: META_UTM,
+    google: 'utm_source=google&utm_campaign={campaignid}&utm_medium={adgroupid}&utm_content={creative}&utm_term={keyword}',
+    tiktok: 'utm_source=tiktok&utm_campaign=__CAMPAIGN_NAME__|__CAMPAIGN_ID__&utm_medium=__AID_NAME__|__AID__&utm_content=__CID_NAME__|__CID__&utm_term=__PLACEMENT__',
+    kwai: 'utm_source=kwai&utm_campaign={{campaign_name}}|{{campaign_id}}&utm_medium={{adset_name}}|{{adset_id}}&utm_content={{creative_name}}|{{creative_id}}',
+  };
+  const gen = () => {
+    const src = $('#gSrc').value;
+    $('#gManual').style.display = src === 'manual' ? '' : 'none';
+    let params = TEMPL[src];
+    if (src === 'manual') params = new URLSearchParams(Object.fromEntries([['utm_source', $('#mS').value], ['utm_campaign', $('#mC').value], ['utm_medium', $('#mM').value], ['utm_content', $('#mT').value]].filter((p) => p[1]))).toString();
+    const u = $('#gUrl').value.trim();
+    const out = u ? `${u}${u.includes('?') ? '&' : '?'}${params}` : params;
+    $('#gOut').innerHTML = copyBox(out);
+  };
+  $$('#gSrc, #gUrl, #mS, #mC, #mM, #mT').forEach((el) => el.oninput = gen);
+  gen();
+  $('#tUrl').oninput = () => {
+    let u;
+    try { u = new URL($('#tUrl').value.trim()); } catch { $('#tOut').innerHTML = ''; return; }
+    const id = (v) => (String(v || '').match(/(\d{6,})\s*$/) || [])[1];
+    const rows = [['utm_source', u.searchParams.get('utm_source')], ['Campanha', u.searchParams.get('utm_campaign')], ['Conjunto', u.searchParams.get('utm_medium')], ['Anúncio', u.searchParams.get('utm_content')], ['Posicionamento', u.searchParams.get('utm_term')]];
+    $('#tOut').innerHTML = rows.map(([k, v], i) => `<div class="method"><div class="name">${k}<small>${esc(v || 'não encontrado')}</small></div><div class="val">${i >= 1 && i <= 3 ? (id(v) ? `<span class="badge approved">ID ${id(v)}</span>` : '<span class="badge refused">sem ID</span>') : v ? '<span class="badge approved">ok</span>' : '<span class="badge refused">faltando</span>'}</div></div>`).join('');
+  };
+}
+
+/* ---------- Integracoes ---------- */
+const PLAT_COLORS = { wiapy: '#8b5cf6', kiwify: '#22c55e', hotmart: '#f04e23', eduzz: '#1e40af', perfectpay: '#0ea5e9', monetizze: '#f59e0b', braip: '#7c3aed', cakto: '#10b981', ticto: '#6366f1', yampi: '#db2777', greenn: '#16a34a', lastlink: '#111827', pagtrust: '#0f766e', generic: '#475569' };
+const PLAT_HELP = {
+  wiapy: 'Wiapy → Integrações → Nova integração → Webhook. Cole a URL, escolha Todos os checkouts e qualquer texto como token. Chegam venda paga, Pix/boleto pendente, cartão recusado, reembolso e chargeback (carrinho abandonado é ignorado).',
+  kiwify: 'Kiwify → Apps → Webhooks → Criar webhook. Cole a URL e marque todos os eventos (compra aprovada, pix gerado, boleto gerado, reembolso, chargeback, recusada).',
+  hotmart: 'Hotmart → Ferramentas → Webhook (API e Notificações) → Cadastrar webhook. Versão 2.0.0 e todos os eventos de compra.',
+  eduzz: 'Eduzz (Órbita) → Configurações → Webhook/Notificações. Cole a URL e selecione os eventos de fatura.',
+  perfectpay: 'Perfect Pay → Ferramentas → Webhook → Adicionar. Cole a URL e selecione todos os status.',
+};
+async function pageIntegrations(c) {
+  const [prof, acc, integ] = await Promise.all([api('/api/meta/profiles'), api('/api/meta/accounts'), api('/api/integrations')]);
+  const s = state.settings;
+  const accounts = acc.accounts;
+  c.innerHTML = `
+    <div class="grid two">
+      <div class="card">
+        <h3><span class="plat-logo" style="background:#1877f2;width:28px;height:28px;font-size:13px">f</span> Meta Ads <span class="sub"><button class="btn sm primary" id="addProfile">${icon('plus')} Conectar perfil</button></span></h3>
+        ${prof.profiles.length ? prof.profiles.map((p) => `<div class="list-item"><div class="avatar">${esc(p.name[0])}</div><div class="grow"><b>${esc(p.name)}</b><small>Conectado em ${localTime(p.created_at)}</small></div>
+          <button class="btn sm" data-reprof="${p.id}">Atualizar token</button><button class="btn sm danger" data-delprof="${p.id}">${icon('trash')}</button></div>`).join('')
+        : '<p class="muted">Nenhum perfil conectado. Conecte um perfil do Facebook com acesso às suas contas de anúncio.</p>'}
+        <h3 style="margin-top:18px">Contas de anúncio <span class="sub">${accounts.filter((a) => a.enabled).length} ativas</span></h3>
+        ${accounts.length ? accounts.map((a) => `<div class="list-item">
+          <label class="switch"><input type="checkbox" data-acc="${esc(a.id)}" ${a.enabled ? 'checked' : ''}><span></span></label>
+          <div class="grow"><b>${esc(a.name)}</b><small>${esc(a.id)} · ${esc(a.currency || '')} ${a.profile_name ? '· ' + esc(a.profile_name) : a.id.startsWith('act_demo') ? '· demonstração' : ''}
+            ${a.last_error ? `<span class="neg"> · ${esc(a.last_error)}</span>` : a.last_sync ? ` · sincronizada ${localTime(a.last_sync)}` : ''}</small></div>
+          ${a.account_status && a.account_status !== 1 ? '<span class="badge refused">Inativa/bloqueada</span>' : ''}
+        </div>`).join('') : '<p class="dim">As contas aparecem aqui depois de conectar um perfil.</p>'}
+        ${accounts.some((a) => a.enabled && !a.id.startsWith('act_demo')) ? `<div class="row" style="margin-top:14px"><select class="input" id="syncDays" style="width:auto"><option value="3">Últimos 3 dias</option><option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select><button class="btn" id="syncNow">${icon('refresh')} Sincronizar agora</button></div>
+          <p class="dim" style="font-size:12px">A sincronização automática roda a cada 15 minutos.</p>` : ''}
+      </div>
+      <div class="card">
+        <h3>Plataformas de venda (webhooks) <span class="sub"><button class="btn sm primary" id="addInteg">${icon('plus')} Nova integração</button></span></h3>
+        ${integ.integrations.length ? integ.integrations.map((i) => `<div class="list-item" style="flex-wrap:wrap">
+          <div class="plat-logo" style="background:${PLAT_COLORS[i.platform] || '#475569'}">${esc(i.platform_name[0])}</div>
+          <div class="grow"><b>${esc(i.name)}</b><small>${esc(i.platform_name)} · ${num(i.events)} eventos${i.last_event ? ' · último ' + localTime(i.last_event) : ' · aguardando o primeiro evento'}</small></div>
+          <button class="btn sm danger" data-delinteg="${i.id}">${icon('trash')}</button>
+          <div style="width:100%">${copyBox(i.url)}${PLAT_HELP[i.platform] ? `<p class="dim" style="font-size:12px;margin:8px 0 0">${PLAT_HELP[i.platform]}</p>` : ''}</div>
+        </div>`).join('') : `<p class="muted">Crie uma integração para cada plataforma onde você vende. Cada uma gera uma URL de webhook.</p>`}
+        ${/localhost|127\.0\.0\.1/.test(s.base_url) ? '<div class="alert warn" style="margin-top:12px">Sua URL é <b>localhost</b>: as plataformas não conseguem enviar webhooks para ela. Publique o servidor (VPS, Railway, Render) ou use um túnel (cloudflared / ngrok) e configure a URL pública em Configurações.</div>' : ''}
+      </div>
+    </div>
+    <div class="grid two section">
+      <div class="card">
+        <h3>API de Conversões do Meta (Pixel)</h3>
+        <p class="muted" style="margin-top:0">Envia cada venda aprovada como evento <b>Purchase</b> para o seu pixel, direto do servidor, com e-mail e telefone criptografados — melhora a otimização das campanhas mesmo com bloqueadores e iOS.</p>
+        <div class="row" style="margin-bottom:14px"><label class="switch"><input type="checkbox" id="capiOn" ${s.capi_enabled === '1' ? 'checked' : ''}><span></span></label> Enviar compras aprovadas para o Pixel</div>
+        <div class="field"><label>ID do Pixel</label><input class="input" id="pixelId" value="${esc(s.pixel_id)}" placeholder="123456789012345"></div>
+        <div class="field"><label>Token da API de Conversões</label><input class="input" id="capiToken" value="${esc(s.capi_token)}" placeholder="EAAB..."><small>Gerenciador de Eventos → seu pixel → Configurações → Gerar token de acesso.</small></div>
+        <button class="btn primary" id="saveCapi">Salvar</button>
+      </div>
+      <div class="card">
+        <h3>API de pedidos</h3>
+        <p class="muted" style="margin-top:0">Use para enviar vendas de qualquer checkout próprio ou plataforma sem integração nativa.</p>
+        <div class="field"><label>Token (header <b>x-api-token</b>)</label>${copyBox(s.api_token)}</div>
+        <div class="field"><label>Exemplo</label><div class="code">POST ${esc(s.base_url)}/api/v1/orders
+x-api-token: ${esc(s.api_token)}
+Content-Type: application/json
+
+{
+  "order_id": "PED-1001",
+  "platform": "meucheckout",
+  "status": "paid",            // paid | waiting_payment | refunded | chargedback | refused
+  "payment_method": "pix",     // pix | credit_card | boleto
+  "amount_cents": 9700,
+  "gateway_fee_cents": 450,
+  "product_name": "Meu Produto",
+  "customer": { "name": "Maria", "email": "maria@email.com", "phone": "11999999999" },
+  "tracking": { "utm_source": "FB", "utm_campaign": "Campanha|1202...", "utm_medium": "Conjunto|1202...", "utm_content": "Anuncio|1202..." },
+  "created_at": "2026-10-26T14:30:00-03:00"
+}</div></div>
+        <button class="btn sm" id="regenToken">Gerar novo token</button>
+      </div>
+    </div>`;
+
+  const reload = () => pageIntegrations(c);
+  const profileModal = () => modal('Conectar perfil do Facebook', `
+    <ol class="steps">
+      <li>Acesse <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer</a> (ou crie um <b>Usuário do sistema</b> no Business Manager para um token que não expira).</li>
+      <li>Selecione seu app e adicione as permissões <b>ads_read</b>, <b>ads_management</b> e <b>business_management</b>.</li>
+      <li>Clique em <b>Generate Access Token</b>, autorize e copie o token.</li>
+    </ol>
+    <div class="field"><label>Token de acesso</label><textarea class="input" id="tok" rows="3" placeholder="EAAB..."></textarea></div>
+    <div class="alert">O token fica salvo apenas no seu servidor e é usado para ler métricas e ligar/desligar/alterar orçamento dos anúncios.</div>`, {
+    okText: 'Conectar',
+    onOk: async (m) => {
+      const r = await api('/api/meta/profiles', { body: { token: $('#tok', m).value } });
+      toast(`${r.profile.name} conectado · ${r.accounts} contas encontradas. Ative as contas que deseja acompanhar.`, 'ok');
+      reload();
+    },
+  });
+  $('#addProfile', c).onclick = profileModal;
+  $$('[data-reprof]', c).forEach((b) => b.onclick = profileModal);
+  $$('[data-delprof]', c).forEach((b) => b.onclick = () => modal('Remover perfil', '<p>As contas deste perfil deixarão de ser sincronizadas. Os dados já importados continuam salvos.</p>', {
+    okText: 'Remover', onOk: async () => { await api(`/api/meta/profiles/${b.dataset.delprof}`, { method: 'DELETE' }); await loadBasics(); reload(); },
+  }));
+  $$('[data-acc]', c).forEach((t) => t.onchange = async () => {
+    await api(`/api/meta/accounts/${encodeURIComponent(t.dataset.acc)}`, { method: 'PUT', body: { enabled: t.checked } });
+    await loadBasics();
+    if (t.checked && !t.dataset.acc.startsWith('act_demo')) {
+      toast('Conta ativada. Importando os últimos 30 dias...');
+      try { await api('/api/meta/sync', { body: { days: 30 } }); toast('Importação concluída!', 'ok'); } catch (e) { toast(e.message, 'err'); }
+      await loadBasics();
+      reload();
+    }
+  });
+  $('#syncNow', c)?.addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.innerHTML = '<span class="spin"></span> Sincronizando...';
+    try {
+      const r = await api('/api/meta/sync', { body: { days: Number($('#syncDays', c).value) } });
+      const errs = (r.results || []).filter((x) => x.error);
+      toast(errs.length ? `Erro: ${errs[0].error}` : 'Sincronizado!', errs.length ? 'err' : 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+    await loadBasics(); reload();
+  });
+  $('#addInteg', c).onclick = () => modal('Nova integração', `
+    <div class="field"><label>Plataforma</label><select class="input" id="ip">${Object.entries(integ.platforms).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></div>
+    <div class="field"><label>Nome (opcional)</label><input class="input" id="in" placeholder="Ex.: Kiwify - Produto principal"></div>`, {
+    okText: 'Criar', onOk: async (m) => { await api('/api/integrations', { body: { platform: $('#ip', m).value, name: $('#in', m).value } }); toast('Integração criada! Copie a URL e cole na plataforma.', 'ok'); reload(); },
+  });
+  $$('[data-delinteg]', c).forEach((b) => b.onclick = () => modal('Excluir integração', '<p>A URL deixará de receber vendas. As vendas já recebidas continuam salvas.</p>', {
+    okText: 'Excluir', onOk: async () => { await api(`/api/integrations/${b.dataset.delinteg}`, { method: 'DELETE' }); reload(); },
+  }));
+  $('#saveCapi', c).onclick = async () => {
+    await api('/api/settings', { method: 'PUT', body: { capi_enabled: $('#capiOn', c).checked ? '1' : '0', pixel_id: $('#pixelId', c).value.trim(), capi_token: $('#capiToken', c).value.trim() } });
+    await loadBasics(); toast('Configuração do Pixel salva!', 'ok');
+  };
+  $('#regenToken', c).onclick = () => modal('Gerar novo token', '<p>O token atual vai parar de funcionar imediatamente.</p>', {
+    okText: 'Gerar', onOk: async () => { await api('/api/user/api-token', { method: 'POST' }); await loadBasics(); reload(); },
+  });
+}
+
+/* ---------- Taxas e custos ---------- */
+async function pageTaxes(c) {
+  const [p, e, integ] = await Promise.all([api('/api/products'), api('/api/expenses'), api('/api/integrations')]);
+  const s = state.settings;
+  let fees = {};
+  try { fees = JSON.parse(s.gateway_fees || '{}'); } catch { /* ignora */ }
+  const reais = (cents) => (cents / 100).toFixed(2);
+  c.innerHTML = `
+    <div class="grid two">
+      <div class="card">
+        <h3>Impostos</h3>
+        <div class="field"><label>Imposto sobre o faturamento (%)</label><input class="input" type="number" step="0.01" min="0" id="taxPct" value="${esc(s.tax_pct)}"><small>Ex.: Simples Nacional 6%. Calculado sobre o faturamento bruto das vendas aprovadas.</small></div>
+        <div class="field"><label>Imposto sobre gastos com anúncios (%)</label><input class="input" type="number" step="0.01" min="0" id="adTax" value="${esc(s.ad_tax_pct)}"><small>Somado ao gasto do Meta (ex.: 13,83% de impostos cobrados nos anúncios no Brasil). Deixe 0 se já estiver incluso.</small></div>
+        <button class="btn primary" id="saveTax">Salvar impostos</button>
+      </div>
+      <div class="card">
+        <h3>Taxas de gateway <span class="sub">usadas quando o webhook não informa a taxa</span></h3>
+        <table style="font-size:13px"><thead><tr><th class="l nosort" style="position:static">Plataforma</th><th class="nosort" style="position:static">% por venda</th><th class="nosort" style="position:static">Fixo (R$)</th></tr></thead><tbody>
+        ${Object.entries(integ.platforms).map(([k, v]) => `<tr><td class="l">${esc(v)}</td>
+          <td><input class="input" style="width:90px;padding:6px 8px" type="number" step="0.01" min="0" data-feepct="${k}" value="${fees[k]?.pct ?? ''}" placeholder="0"></td>
+          <td><input class="input" style="width:90px;padding:6px 8px" type="number" step="0.01" min="0" data-feefix="${k}" value="${fees[k]?.fixed ?? ''}" placeholder="0"></td></tr>`).join('')}
+        </tbody></table>
+        <button class="btn primary" id="saveFees" style="margin-top:12px">Salvar taxas</button>
+      </div>
+    </div>
+    <div class="grid two section">
+      <div class="card">
+        <h3>Custo dos produtos <span class="sub">por venda aprovada</span></h3>
+        ${p.products.length ? `${p.products.map((x, i) => `<div class="list-item"><div class="grow"><b>${esc(x.name)}</b><small>${num(x.sales)} vendas aprovadas</small></div>
+          <span class="dim">R$</span><input class="input" style="width:110px" type="number" step="0.01" min="0" data-cost="${i}" value="${reais(x.cost)}"></div>`).join('')}
+          <button class="btn primary" id="saveCosts" style="margin-top:12px">Salvar custos</button>` : '<p class="muted">Os produtos aparecem aqui assim que a primeira venda chegar. Use para frete, produção, comissão de coprodutor etc.</p>'}
+      </div>
+      <div class="card">
+        <h3>Despesas adicionais</h3>
+        <p class="muted" style="margin-top:0">Ferramentas, equipe, criativos... entram no cálculo do lucro do dia informado.</p>
+        <div class="row" style="flex-wrap:nowrap;margin-bottom:10px">
+          <input class="input" type="date" id="exDate" value="${ymd(todayLocal())}" style="width:150px">
+          <input class="input" id="exDesc" placeholder="Descrição">
+          <input class="input" type="number" step="0.01" min="0" id="exAmt" placeholder="R$" style="width:110px">
+          <button class="btn primary" id="addEx">${icon('plus')}</button>
+        </div>
+        ${e.expenses.map((x) => `<div class="list-item"><div class="grow"><b>${esc(x.description)}</b><small>${brDate(x.date)}</small></div><b>${money(x.amount)}</b><button class="btn sm ghost" data-delex="${x.id}">${icon('trash')}</button></div>`).join('') || '<p class="dim">Nenhuma despesa lançada.</p>'}
+      </div>
+    </div>`;
+
+  const saveSettings = async (body, msg) => { await api('/api/settings', { method: 'PUT', body }); await loadBasics(); toast(msg, 'ok'); };
+  $('#saveTax', c).onclick = () => saveSettings({ tax_pct: $('#taxPct', c).value || '0', ad_tax_pct: $('#adTax', c).value || '0' }, 'Impostos salvos!');
+  $('#saveFees', c).onclick = () => {
+    const out = {};
+    $$('[data-feepct]', c).forEach((i) => {
+      const k = i.dataset.feepct, fix = $(`[data-feefix="${k}"]`, c).value;
+      if (i.value || fix) out[k] = { pct: Number(i.value) || 0, fixed: Number(fix) || 0 };
+    });
+    saveSettings({ gateway_fees: out }, 'Taxas salvas!');
+  };
+  $('#saveCosts', c)?.addEventListener('click', async () => {
+    await api('/api/products', { method: 'PUT', body: { products: $$('[data-cost]', c).map((i) => ({ name: p.products[i.dataset.cost].name, cost: Math.round(Number(i.value || 0) * 100) })) } });
+    toast('Custos salvos!', 'ok');
+  });
+  $('#addEx', c).onclick = async () => {
+    try {
+      await api('/api/expenses', { body: { date: $('#exDate', c).value, description: $('#exDesc', c).value.trim(), amount: Math.round(Number($('#exAmt', c).value) * 100) } });
+      pageTaxes(c);
+    } catch (err) { toast(err.message, 'err'); }
+  };
+  $$('[data-delex]', c).forEach((b) => b.onclick = async () => { await api(`/api/expenses/${b.dataset.delex}`, { method: 'DELETE' }); pageTaxes(c); });
+}
+
+/* ---------- Configuracoes ---------- */
+async function pageSettings(c) {
+  const s = state.settings;
+  c.innerHTML = `
+    <div class="grid two">
+      <div class="card">
+        <h3>Servidor</h3>
+        <div class="field"><label>URL pública</label><input class="input" id="pubUrl" value="${esc(s.public_url)}" placeholder="https://track.seudominio.com"><small>Endereço pelo qual as plataformas e sua página acessam este servidor. Usado nas URLs de webhook e no script de UTMs. Atual: ${esc(s.base_url)}</small></div>
+        <div class="field"><label>Fuso horário</label><select class="input" id="tz">
+          ${[[-2, 'Fernando de Noronha (UTC-2)'], [-3, 'Brasília (UTC-3)'], [-4, 'Manaus / Cuiabá (UTC-4)'], [-5, 'Acre (UTC-5)'], [0, 'UTC'], [1, 'Lisboa inverno (UTC+0/+1)']].map(([v, l]) => `<option value="${v}" ${Number(s.tz_offset) === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select></div>
+        <button class="btn primary" id="saveSrv">Salvar</button>
+      </div>
+      <div class="card">
+        <h3>Perfil</h3>
+        <div class="field"><label>Nome</label><input class="input" id="pName" value="${esc(state.user.name)}"></div>
+        <button class="btn" id="saveName">Salvar nome</button>
+        <h3 style="margin-top:22px">Alterar senha</h3>
+        <div class="field"><input class="input" type="password" id="pwCur" placeholder="Senha atual"></div>
+        <div class="field"><input class="input" type="password" id="pwNew" placeholder="Nova senha (mín. 6 caracteres)"></div>
+        <button class="btn" id="savePw">Alterar senha</button>
+      </div>
+    </div>
+    <div class="card section">
+      <h3>Dados de demonstração</h3>
+      <p class="muted" style="margin-top:0">Cria 2 contas de anúncio fictícias com campanhas, conjuntos, anúncios, métricas e vendas dos últimos 30 dias para você explorar o painel. Não afeta seus dados reais.</p>
+      <div class="row"><button class="btn primary" id="demoLoad">Carregar demonstração</button><button class="btn danger" id="demoClear">Remover demonstração</button></div>
+    </div>`;
+  $('#saveSrv', c).onclick = async () => {
+    await api('/api/settings', { method: 'PUT', body: { public_url: $('#pubUrl', c).value.trim(), tz_offset: $('#tz', c).value } });
+    await loadBasics(); toast('Configurações salvas!', 'ok'); pageSettings(c);
+  };
+  $('#saveName', c).onclick = async () => {
+    await api('/api/user', { method: 'PUT', body: { name: $('#pName', c).value } });
+    state.user.name = $('#pName', c).value; renderShell(); route(); toast('Nome atualizado!', 'ok');
+  };
+  $('#savePw', c).onclick = async () => {
+    try { await api('/api/user/password', { body: { current: $('#pwCur', c).value, password: $('#pwNew', c).value } }); toast('Senha alterada!', 'ok'); $('#pwCur', c).value = $('#pwNew', c).value = ''; } catch (e) { toast(e.message, 'err'); }
+  };
+  $('#demoLoad', c).onclick = loadDemoData;
+  $('#demoClear', c).onclick = async () => { await api('/api/demo/clear', { method: 'POST' }); await loadBasics(); toast('Dados de demonstração removidos.', 'ok'); };
+}
+
+boot();
