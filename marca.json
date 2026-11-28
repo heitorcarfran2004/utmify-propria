@@ -6,6 +6,6 @@
   "texto_login": "Rastreamento avançado de Facebook Ads: conecte suas contas de anúncio e suas plataformas de venda e veja o resultado real de cada criativo.",
   "cor_principal": "#7c3aed",
   "cor_secundaria": "#22c55e",
-  "cadastro_aberto": false,
+  "cadastro_aberto": true,
   "porta": 3100
 }
