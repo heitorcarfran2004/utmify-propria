@@ -423,7 +423,9 @@ async function rotina() {
   return out;
 }
 
-module.exports = { handle };
+// A Vercel usa o server.js direto como funcao (exporta o handle como padrao)
+module.exports = handle;
+module.exports.handle = handle;
 
 // Rodando direto (npm start / INICIAR.bat): servidor proprio e rotina a cada 15 minutos.
 // Na Vercel, o api/index.js usa o handle e a rotina vem do cron (GET /api/cron/sync).
