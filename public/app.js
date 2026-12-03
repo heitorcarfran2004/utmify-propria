@@ -14,15 +14,20 @@ const MOEDA = { atual: 'BRL', cot: { BRL: 1 } };
 const fmtMoeda = {};
 const formato = (m) => (fmtMoeda[m] ||= new Intl.NumberFormat('pt-BR', { style: 'currency', currency: m }));
 const naMoeda = (brlCentavos) => brlCentavos / 100 / (MOEDA.cot[MOEDA.atual] || 1);
-const money = (c) => (c == null || !isFinite(c) ? '—' : formato(MOEDA.atual).format(naMoeda(c)));
+// Privacidade (botoes do topo): esconder valores em dinheiro e/ou nomes das ofertas, para mostrar a tela sem expor nada
+const PRIV = { valores: false, nomes: false, dic: null };
+const OCULTO = () => (MOEDAS[MOEDA.atual] || MOEDAS.BRL)[0] + ' •••••';
+const money = (c) => (c == null || !isFinite(c) ? '—' : PRIV.valores ? OCULTO() : formato(MOEDA.atual).format(naMoeda(c)));
 // orcamento do Meta (vem na moeda da conta): na mesma moeda do painel mostra o valor exato; se nao, converte
 const moneyConta = (c, moeda = 'BRL', fx = 1) => {
   if (c == null || !isFinite(c)) return '—';
+  if (PRIV.valores) return OCULTO();
   moeda = moeda || 'BRL';
   if (moeda === MOEDA.atual) { try { return formato(moeda).format(c / 100); } catch { return moeda + ' ' + (c / 100).toFixed(2); } }
   return money(Math.round(c * (moeda === 'BRL' ? 1 : (fx || 1))));
 };
 const moneyShort = (c) => {
+  if (PRIV.valores) return OCULTO();
   const v = naMoeda(c);
   const s = (MOEDAS[MOEDA.atual] || MOEDAS.BRL)[0] + ' ';
   if (Math.abs(v) >= 1e6) return s + (v / 1e6).toFixed(1).replace('.', ',') + 'M';
@@ -62,6 +67,9 @@ const I = {
   target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   wallet: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2M2 10h20M6 6V4h12v2"/>',
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
+  type: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
   refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.5 9a9 9 0 0114.8-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
@@ -84,7 +92,44 @@ function toast(msg, type = '') {
   setTimeout(() => el.remove(), 4200);
 }
 
+const normNome = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+async function carregaApelidos() {
+  const r = await fetch('/api/ofertas/catalogo');
+  if (!r.ok) return;
+  const cat = await r.json();
+  const dic = new Map();
+  const put = (nome, ap) => { const k = normNome(nome); if (k && !dic.has(k)) dic.set(k, ap); };
+  const L = (i) => (i < 26 ? String.fromCharCode(65 + i) : 'Z' + (i - 25));
+  const unidades = [...cat.groups.map((g) => ({ g, nome: g.name })), ...cat.offers.filter((o) => !o.group_id).map((o) => ({ o, nome: o.name }))].sort((a, b) => a.nome.localeCompare(b.nome));
+  unidades.forEach((u, i) => {
+    const ap = 'Oferta ' + L(i);
+    put(u.nome, ap);
+    const ofs = u.g ? cat.offers.filter((o) => o.group_id === u.g.id) : [u.o];
+    ofs.forEach((o, j) => {
+      put(o.name, u.g ? ap + (j + 1) : ap);
+      const its = cat.items.filter((it) => it.offer_id === o.id);
+      let nb = 0;
+      for (const it of its) put(it.name, it.type === 'main' ? 'Produto ' + ap.slice(7) + (u.g ? j + 1 : '') : (it.type === 'bump' ? 'Bump ' : it.type === 'upsell' ? 'Upsell ' : 'Downsell ') + ap.slice(7) + (u.g ? j + 1 : '') + '.' + ++nb);
+    });
+  });
+  (cat.produtos || []).forEach((pr, i) => put(pr.title, 'Produto ' + (i + 1)));
+  PRIV.dic = dic;
+}
+function mascara(v) {
+  if (typeof v === 'string') {
+    const ap = PRIV.dic.get(normNome(v));
+    if (ap) return ap;
+    // listas de nomes juntas ("Oferta X + Oferta Y", "Produto · Oferta")
+    for (const sep of [' + ', ' · ', ', ']) if (v.includes(sep)) { const ps = v.split(sep); if (ps.some((x) => PRIV.dic.has(normNome(x)))) return ps.map((x) => PRIV.dic.get(normNome(x)) || x).join(sep); }
+    return v;
+  }
+  if (Array.isArray(v)) return v.map(mascara);
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = mascara(v[k]); return o; }
+  return v;
+}
 async function api(url, opts = {}) {
+  // com os nomes escondidos, salvar oferta gravaria o apelido no lugar do nome: bloqueia
+  if (PRIV.nomes && (opts.method || opts.body) && /^\/api\/(ofertas|unidades)/.test(url)) throw new Error('Mostre os nomes das ofertas (botão "T" no topo) antes de salvar.');
   const r = await fetch(url, {
     method: opts.method || (opts.body ? 'POST' : 'GET'),
     headers: opts.body ? { 'Content-Type': 'application/json' } : {},
@@ -93,7 +138,7 @@ async function api(url, opts = {}) {
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && !url.startsWith('/api/auth')) { state.user = null; renderAuth(); throw new Error(j.error || 'Sessão expirada'); }
   if (!r.ok) throw new Error(j.error || `Erro ${r.status}`);
-  return j;
+  return PRIV.nomes && PRIV.dic ? mascara(j) : j;
 }
 
 function modal(title, bodyHtml, { okText = 'Salvar', onOk, wide = false, hideOk = false } = {}) {
@@ -200,10 +245,14 @@ async function boot() {
 }
 async function loadBasics() {
   MOEDA.atual = MOEDAS[store.get('moeda', 'BRL')] ? store.get('moeda', 'BRL') : 'BRL';
+  PRIV.valores = !!store.get('ocultar_valores', false);
+  PRIV.nomes = !!store.get('ocultar_nomes', false);
+  if (PRIV.nomes) await carregaApelidos().catch(() => {});
   const [s, a] = await Promise.all([api('/api/settings'), api('/api/meta/accounts'), carregaCotacao()]);
   state.settings = s;
   state.tz = Number(s.tz_offset) || -3;
   state.accounts = a.accounts.filter((x) => x.enabled);
+  state.contasEm = Date.now();
   if (state.account !== 'all' && !state.accounts.some((x) => x.id === state.account)) state.account = 'all';
 }
 
@@ -305,11 +354,41 @@ function ligaMoeda() {
     if (MOEDA.atual !== antes) route();
   };
 }
+// "Atualizado ha X min": a sincronizacao mais recente do Meta (a cada 15 min); as vendas chegam na hora pelo webhook
+function ultimaSync() { return state.accounts.map((a) => a.last_sync).filter(Boolean).sort().pop() || null; }
+function textoAtualizado() {
+  const s = ultimaSync();
+  if (!s) return 'Sem sincronização';
+  const min = Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 60000));
+  return 'Atualizado ' + (min < 1 ? 'agora' : min < 60 ? 'há ' + min + ' min' : min < 1440 ? 'há ' + Math.floor(min / 60) + ' h' : 'há ' + Math.floor(min / 1440) + ' d');
+}
+async function recarregaContas(forcar) {
+  if (!forcar && Date.now() - (state.contasEm || 0) < 60000) return;
+  try { const a = await api('/api/meta/accounts'); state.accounts = a.accounts.filter((x) => x.enabled); state.contasEm = Date.now(); } catch {}
+  const el = $('#atualizado'); if (el) el.lastChild.textContent = ' ' + textoAtualizado();
+}
+setInterval(() => { const el = $('#atualizado'); if (el) el.lastChild.textContent = ' ' + textoAtualizado(); recarregaContas(); }, 30000);
+function barraPriv() {
+  const s = ultimaSync();
+  return `<span class="atualizado" id="atualizado" title="${s ? 'Gasto do Meta sincronizado em ' + esc(localTime(s)) + '. As vendas entram na hora.' : 'O Meta ainda não sincronizou'}">${icon('clock')}<span> ${textoAtualizado()}</span></span>
+    <button class="btn ghost sm priv ${PRIV.valores ? 'on' : ''}" id="privValores" title="${PRIV.valores ? 'Mostrar valores' : 'Esconder valores'}">${icon(PRIV.valores ? 'eyeoff' : 'eye')}</button>
+    <button class="btn ghost sm priv ${PRIV.nomes ? 'on' : ''}" id="privNomes" title="${PRIV.nomes ? 'Mostrar nomes das ofertas' : 'Esconder nomes das ofertas'}">${icon('type')}</button>`;
+}
+function ligaPriv() {
+  $('#privValores').onclick = () => { PRIV.valores = !PRIV.valores; store.set('ocultar_valores', PRIV.valores); route(); };
+  $('#privNomes').onclick = async () => {
+    PRIV.nomes = !PRIV.nomes; store.set('ocultar_nomes', PRIV.nomes);
+    if (PRIV.nomes) { await carregaApelidos().catch(() => {}); if (typeof catCache !== 'undefined') catCache = null; }
+    else if (typeof catCache !== 'undefined') catCache = null;
+    route();
+  };
+}
 function renderFilters(show) {
   const f = $('#filters');
-  if (!show) { f.innerHTML = seletorMoeda(); ligaMoeda(); return; }
+  recarregaContas();
+  if (!show) { f.innerHTML = barraPriv() + seletorMoeda(); ligaMoeda(); ligaPriv(); return; }
   const [from, to] = computeRange();
-  f.innerHTML = seletorMoeda() + (show === 'periodo' ? '' : `
+  f.innerHTML = barraPriv() + seletorMoeda() + (show === 'periodo' ? '' : `
     <select class="input" id="accSel" style="width:auto;min-width:180px">
       <option value="all">Todas as contas</option>
       ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === state.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
@@ -325,8 +404,9 @@ function renderFilters(show) {
         </div>
       </div>
     </div>
-    <button class="btn" id="refreshBtn" title="Atualizar">${icon('refresh')}</button>`;
+    <button class="btn ${state.recarregando ? 'girando' : ''}" id="refreshBtn" title="Atualizar" ${state.recarregando ? 'disabled' : ''}>${icon('refresh')}</button>`;
   ligaMoeda();
+  ligaPriv();
   if ($('#accSel')) $('#accSel').onchange = (e) => { state.account = e.target.value; store.set('account', state.account); route(); };
   $('#dateBtn').onclick = (e) => { e.stopPropagation(); $('#datePop').classList.toggle('open'); };
   $('#datePop').onclick = (e) => e.stopPropagation();
@@ -338,7 +418,20 @@ function renderFilters(show) {
     store.set('from', state.from); store.set('to', state.to);
     setPreset('custom');
   };
-  $('#refreshBtn').onclick = () => route();
+  $('#refreshBtn').onclick = async (e) => {
+    const b = e.currentTarget;
+    if (b.classList.contains('girando')) return;
+    b.classList.add('girando'); b.disabled = true; state.recarregando = true;
+    const c = $('#content'); c.classList.add('recarregando');
+    const ini = Date.now();
+    try { await recarregaContas(true); await route(); } finally {
+      // gira pelo menos uma volta inteira, para o clique ser visivel mesmo quando a resposta e instantanea
+      await new Promise((r) => setTimeout(r, Math.max(0, 700 - (Date.now() - ini))));
+      state.recarregando = false; c.classList.remove('recarregando');
+      const nb = $('#refreshBtn'); if (nb) { nb.classList.remove('girando'); nb.disabled = false; }
+      toast('Dados atualizados', 'ok');
+    }
+  };
 }
 document.addEventListener('click', () => $('#datePop')?.classList.remove('open'));
 function setPreset(p) { state.preset = p; store.set('preset', p); route(); }
@@ -497,11 +590,11 @@ async function pageDashboard(c) {
   const noAccounts = !state.accounts.length;
 
   c.innerHTML = `
-    ${ehOferta ? `<div class="card" style="margin-bottom:14px"><div class="cf-head"><div><h2>Resumo da Oferta</h2><p>Os números do período só desta oferta: vendas com bumps e upsell, gasto das campanhas vinculadas, funil e pagamentos.</p></div>
-      ${d.unit ? `<div class="row"><a class="btn" href="#/saude?u=${esc(d.unit)}">${icon('heart')} Saúde</a><a class="btn" href="#/trafego?u=${esc(d.unit)}">${icon('gauge')} Campanhas</a><a class="btn" href="#/oferta?u=${esc(d.unit)}">${icon('box')} Gestão</a></div>` : ''}</div>
-      <div class="cf-bar"><select class="input" id="rUnit" style="max-width:360px">${d.unidades.map((u) => `<option value="${esc(u.key)}" ${u.key === d.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${d.unit && !d.unidades.some((u) => u.key === d.unit) ? `<option selected>${esc(d.unit_name || '')} (desativada)</option>` : ''}</select><span class="dim">${esc(rangeLabel())}</span></div></div>` : ''}
+    ${ehOferta ? `<div class="card" style="margin-bottom:14px"><div class="cf-head"><div><h2>Resumo da Oferta</h2><p>${d.unit === 'all' ? 'Todas as ofertas ativas somadas (sem as desativadas e sem as vendas que não casaram com nenhuma oferta): vendas com bumps e upsell, gasto das campanhas vinculadas, funil e pagamentos.' : 'Os números do período só desta oferta: vendas com bumps e upsell, gasto das campanhas vinculadas, funil e pagamentos.'}</p></div>
+      ${d.unit && d.unit !== 'all' ? `<div class="row"><a class="btn" href="#/saude?u=${esc(d.unit)}">${icon('heart')} Saúde</a><a class="btn" href="#/trafego?u=${esc(d.unit)}">${icon('gauge')} Campanhas</a><a class="btn" href="#/oferta?u=${esc(d.unit)}">${icon('box')} Gestão</a></div>` : ''}</div>
+      <div class="cf-bar"><select class="input" id="rUnit" style="max-width:360px"><option value="all" ${d.unit === 'all' ? 'selected' : ''}>Todas as ofertas</option>${d.unidades.map((u) => `<option value="${esc(u.key)}" ${u.key === d.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${d.unit && !d.unidades.some((u) => u.key === d.unit) ? `<option selected>${esc(d.unit_name || '')} (desativada)</option>` : ''}</select><button class="btn ${d.unit === 'all' ? 'primary' : ''}" id="rTodas" title="Somar todas as ofertas ativas">Todas</button><span class="dim">${esc(rangeLabel())}</span></div></div>` : ''}
     ${ehOferta && !d.unit ? '<div class="alert">Nenhuma oferta cadastrada. Cadastre em Gestão de Ofertas.</div>' : ''}
-    ${noData ? `<div class="alert" style="margin-bottom:14px">${ehOferta ? 'Esta oferta não teve venda nem gasto no período.' : noAccounts
+    ${noData ? `<div class="alert" style="margin-bottom:14px">${ehOferta ? (d.unit === 'all' ? 'Nenhuma oferta teve venda nem gasto no período.' : 'Esta oferta não teve venda nem gasto no período.') : noAccounts
       ? `Nenhuma conta de anúncio conectada ainda. <a href="#/integracoes">Conecte o Meta Ads e suas plataformas</a> ou <a href="#" id="loadDemo">carregue dados de demonstração</a> para ver o painel funcionando.`
       : 'Nenhuma venda ou gasto no período selecionado.'}</div>` : ''}
     <div class="grid kpis">
@@ -554,6 +647,7 @@ async function pageDashboard(c) {
 
   $('#loadDemo')?.addEventListener('click', async (e) => { e.preventDefault(); await loadDemoData(); });
   $('#rUnit')?.addEventListener('change', (e) => { store.set('unit_resumo', e.target.value); location.hash = '#/resumo?u=' + e.target.value; });
+  $('#rTodas')?.addEventListener('click', () => { store.set('unit_resumo', 'all'); location.hash = '#/resumo?u=all'; });
 
   const hourTip = (h, i) => `<b>${String(i).padStart(2, '0')}:00 - ${String(i).padStart(2, '0')}:59</b><div><span>Vendas</span><span>${num(h.count)}</span></div><div><span>Faturamento</span><span>${money(h.revenue)}</span></div>`;
   if (from === to) {

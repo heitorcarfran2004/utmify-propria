@@ -117,7 +117,7 @@ async function pageGeral(c) {
 function distCol(t, titulo, lista) {
   const tot = lista.reduce((s, u) => s + u.profit, 0);
   return `<div class="col ${t}"><div class="hd"><span>${t === 'p' ? '↗' : '↘'} ${titulo}</span><small>${lista.length} oferta${lista.length === 1 ? '' : 's'}</small></div>
-    ${lista.map((u) => `<div class="it" data-go="#/oferta?u=${esc(u.key)}"><i class="dot" style="background:${t === 'p' ? 'var(--green)' : 'var(--blue)'}"></i><div class="nm"><b>${esc(u.name)}</b>${statusPill(u.status)} ${u.dupla ? '<span class="pill dupla">Dupla</span>' : ''}</div><b class="${sinal(u.profit)}">${money(u.profit)}</b></div>`).join('')}
+    ${lista.map((u) => `<div class="it" data-go="#/resumo?u=${esc(u.key)}" title="Ver o resumo desta oferta"><i class="dot" style="background:${t === 'p' ? 'var(--green)' : 'var(--blue)'}"></i><div class="nm"><b>${esc(u.name)}</b>${statusPill(u.status)} ${u.dupla ? '<span class="pill dupla">Dupla</span>' : ''}</div><b class="${sinal(u.profit)}">${money(u.profit)}</b></div>`).join('')}
     <div class="ft"><span>Total no ${t === 'p' ? 'positivo' : 'negativo'}</span><span class="${sinal(tot)}">${money(tot)}</span></div></div>`;
 }
 const STATUS_IC = { approved: '💰', pending: '⏳', refunded: '↩️', chargeback: '⚠️', refused: '✖️' };
