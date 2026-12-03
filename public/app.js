@@ -258,18 +258,18 @@ const PAGES = {
 
 function renderShell() {
   const u = state.user;
-  const nav = (k) => `<a href="#/${k}" data-page="${k}">${icon(PAGES[k].icon)} ${PAGES[k].title}</a>`;
+  const nav = (k) => (PAGES[k] ? `<a href="#/${k}" data-page="${k}">${icon(PAGES[k].icon)} ${PAGES[k].nav || PAGES[k].title}</a>` : '');
+  const grupo = (id, nome, ic, ks) => `<details class="nav-group" data-grupo="${id}" ${store.get('nav_' + id, true) ? 'open' : ''}><summary>${icon(ic)} ${nome} ${icon('chev', 'class="chev"')}</summary><div class="nav-sub">${ks.map(nav).join('')}</div></details>`;
   $('#app').innerHTML = `
   <div class="layout">
     <aside class="sidebar" id="sidebar">
       <div class="brand">${logo()} ${esc(MARCA.nome)}</div>
       <nav class="nav">
-        <div class="nav-label">Análise</div>
-        ${['dashboard', 'campanhas', 'vendas'].map(nav).join('')}
-        <div class="nav-label">Rastreamento</div>
-        ${['utms', 'integracoes'].map(nav).join('')}
-        <div class="nav-label">Conta</div>
-        ${['taxas', 'config'].map(nav).join('')}
+        ${['aovivo', 'dashboard'].map(nav).join('')}
+        ${grupo('ofertas', 'Gestão de Ofertas', PAGES.ofertas ? 'box' : 'dash', ['ofertas', 'resumo', 'saude', 'funil'])}
+        ${grupo('trafego', 'Gestão de Tráfego', 'trend', ['trafego', 'campanhas', 'trackeamento', 'criativos', 'regras'])}
+        ${['vendas', 'utmify'].map(nav).join('')}
+        ${grupo('config', 'Configurações', 'cog', ['integracoes', 'utms', 'taxas', 'config'])}
       </nav>
       <div class="sidebar-foot">
         <div class="avatar">${esc(u.name[0]?.toUpperCase())}</div>
@@ -288,6 +288,7 @@ function renderShell() {
   </div>`;
   $('#logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); state.user = null; renderAuth(); };
   $('#menuBtn').onclick = () => $('#sidebar').classList.toggle('open');
+  $$('.nav-group').forEach((d) => d.addEventListener('toggle', () => store.set('nav_' + d.dataset.grupo, d.open)));
 }
 
 function seletorMoeda() {
@@ -308,11 +309,11 @@ function renderFilters(show) {
   const f = $('#filters');
   if (!show) { f.innerHTML = seletorMoeda(); ligaMoeda(); return; }
   const [from, to] = computeRange();
-  f.innerHTML = seletorMoeda() + `
+  f.innerHTML = seletorMoeda() + (show === 'periodo' ? '' : `
     <select class="input" id="accSel" style="width:auto;min-width:180px">
       <option value="all">Todas as contas</option>
       ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === state.account ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
-    </select>
+    </select>`) + `
     <div class="date-pop">
       <button class="btn date-btn" id="dateBtn">${icon('cal')} <span>${esc(rangeLabel())}</span> ${icon('chev')}</button>
       <div class="pop" id="datePop">
@@ -326,7 +327,7 @@ function renderFilters(show) {
     </div>
     <button class="btn" id="refreshBtn" title="Atualizar">${icon('refresh')}</button>`;
   ligaMoeda();
-  $('#accSel').onchange = (e) => { state.account = e.target.value; store.set('account', state.account); route(); };
+  if ($('#accSel')) $('#accSel').onchange = (e) => { state.account = e.target.value; store.set('account', state.account); route(); };
   $('#dateBtn').onclick = (e) => { e.stopPropagation(); $('#datePop').classList.toggle('open'); };
   $('#datePop').onclick = (e) => e.stopPropagation();
   $$('[data-preset]').forEach((b) => b.onclick = () => { setPreset(b.dataset.preset); });
@@ -486,14 +487,21 @@ const METHOD_INFO = {
 };
 
 async function pageDashboard(c) {
-  const d = await api('/api/dashboard?' + qs());
+  // na pagina "Resumo da Oferta" o mesmo resumo vem filtrado por uma oferta (escolhida no seletor)
+  const ehOferta = currentPage() === 'resumo';
+  const uPed = ehOferta ? (new URLSearchParams(location.hash.split('?')[1] || '').get('u') || store.get('unit_resumo', '')) : '';
+  const d = await api(ehOferta ? '/api/resumo-oferta?' + qs({ unit: uPed }) : '/api/dashboard?' + qs());
   const k = d.cards;
   const [from, to] = computeRange();
   const noData = !k.total_count && !k.spend;
   const noAccounts = !state.accounts.length;
 
   c.innerHTML = `
-    ${noData ? `<div class="alert" style="margin-bottom:14px">${noAccounts
+    ${ehOferta ? `<div class="card" style="margin-bottom:14px"><div class="cf-head"><div><h2>Resumo da Oferta</h2><p>Os números do período só desta oferta: vendas com bumps e upsell, gasto das campanhas vinculadas, funil e pagamentos.</p></div>
+      ${d.unit ? `<div class="row"><a class="btn" href="#/saude?u=${esc(d.unit)}">${icon('heart')} Saúde</a><a class="btn" href="#/trafego?u=${esc(d.unit)}">${icon('gauge')} Campanhas</a><a class="btn" href="#/oferta?u=${esc(d.unit)}">${icon('box')} Gestão</a></div>` : ''}</div>
+      <div class="cf-bar"><select class="input" id="rUnit" style="max-width:360px">${d.unidades.map((u) => `<option value="${esc(u.key)}" ${u.key === d.unit ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${d.unit && !d.unidades.some((u) => u.key === d.unit) ? `<option selected>${esc(d.unit_name || '')} (desativada)</option>` : ''}</select><span class="dim">${esc(rangeLabel())}</span></div></div>` : ''}
+    ${ehOferta && !d.unit ? '<div class="alert">Nenhuma oferta cadastrada. Cadastre em Gestão de Ofertas.</div>' : ''}
+    ${noData ? `<div class="alert" style="margin-bottom:14px">${ehOferta ? 'Esta oferta não teve venda nem gasto no período.' : noAccounts
       ? `Nenhuma conta de anúncio conectada ainda. <a href="#/integracoes">Conecte o Meta Ads e suas plataformas</a> ou <a href="#" id="loadDemo">carregue dados de demonstração</a> para ver o painel funcionando.`
       : 'Nenhuma venda ou gasto no período selecionado.'}</div>` : ''}
     <div class="grid kpis">
@@ -545,6 +553,7 @@ async function pageDashboard(c) {
     </div>`;
 
   $('#loadDemo')?.addEventListener('click', async (e) => { e.preventDefault(); await loadDemoData(); });
+  $('#rUnit')?.addEventListener('change', (e) => { store.set('unit_resumo', e.target.value); location.hash = '#/resumo?u=' + e.target.value; });
 
   const hourTip = (h, i) => `<b>${String(i).padStart(2, '0')}:00 - ${String(i).padStart(2, '0')}:59</b><div><span>Vendas</span><span>${num(h.count)}</span></div><div><span>Faturamento</span><span>${money(h.revenue)}</span></div>`;
   if (from === to) {
@@ -581,7 +590,7 @@ async function pageDashboard(c) {
   $('#sources').innerHTML = bars(d.sources);
 
   // atualizacao automatica a cada 60s quando o periodo inclui hoje
-  if (to >= ymd(todayLocal())) state.timer = setInterval(() => { if (currentPage() === 'dashboard' && !document.hidden) route(); }, 60000);
+  if (to >= ymd(todayLocal())) state.timer = setInterval(() => { if (currentPage() === 'resumo' && !document.hidden) route(); }, 60000);
 }
 
 async function loadDemoData() {

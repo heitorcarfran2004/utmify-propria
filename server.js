@@ -8,6 +8,8 @@ const meta = require('./lib/meta');
 const { PLATFORMS, normalizeOrder } = require('./lib/parsers');
 const { upsertOrder, sendPurchaseToCapi } = require('./lib/orders');
 const metrics = require('./lib/metrics');
+const ofertas = require('./lib/ofertas');
+const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
 
@@ -104,7 +106,8 @@ const routes = [];
 const route = (method, pattern, handler, opts = {}) => {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '/?$');
-  routes.push({ method, re, keys, handler, auth: opts.auth !== false });
+  // token: true = aceita tambem o cabecalho x-api-token (scripts, como o do Cadastrador)
+  routes.push({ method, re, keys, handler, auth: opts.auth !== false, token: !!opts.token });
 };
 
 // Autenticacao
@@ -126,10 +129,25 @@ route('POST', '/api/auth/login', async (req, res, { body }) => {
 
 async function login(res, userId) {
   const token = randomToken(32);
-  const days = 30;
+  const days = 365; // login dura 1 ano (web app no celular fica sempre logado)
   await db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)').run(token, userId, Date.now() + days * 86400e3);
   send(res, 200, { ok: true }, { 'Set-Cookie': `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${days * 86400}` });
 }
+
+// Web app (tela inicial do celular): manifesto com o nome e a cor do marca.json
+route('GET', '/manifest.webmanifest', async (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
+  res.end(JSON.stringify({
+    name: marca.nome, short_name: marca.nome_curto || marca.nome.split(' ').slice(0, 2).join(' '), description: marca.slogan || '',
+    id: '/', start_url: '/#/aovivo', scope: '/', display: 'standalone', orientation: 'portrait', lang: 'pt-BR',
+    background_color: '#141414', theme_color: '#141414',
+    icons: [
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  }));
+}, { auth: false });
 
 route('POST', '/api/auth/logout', async (req, res) => {
   await db.prepare('DELETE FROM sessions WHERE token = ?').run(cookies(req).sid || '');
@@ -188,6 +206,10 @@ route('GET', '/api/fx', async (req, res, { user }) => {
 // Dashboard e campanhas
 route('GET', '/api/dashboard', async (req, res, { user, query }) => {
   send(res, 200, await metrics.dashboard(user.id, { ...(await period(query, user.id)), account: query.get('account') || 'all' }));
+});
+// Resumo da Oferta: o resumo acima filtrado por uma oferta (unit = g<ID> ou o<ID>; vazio = a que mais faturou)
+route('GET', '/api/resumo-oferta', async (req, res, { user, query }) => {
+  send(res, 200, await ofertas.resumoOferta(user.id, { ...(await period(query, user.id)), account: query.get('account') || 'all', unit: query.get('unit') }));
 });
 route('GET', '/api/campaigns', async (req, res, { user, query }) => {
   const level = ['account', 'campaign', 'adset', 'ad'].includes(query.get('level')) ? query.get('level') : 'campaign';
@@ -325,6 +347,65 @@ route('DELETE', '/api/expenses/:id', async (req, res, { user, params }) => {
   send(res, 200, { ok: true });
 });
 
+// ---------- Gestao de ofertas, trafego, ao vivo, funil, saude, criativos, regras ----------
+const unitQ = (q) => (/^(all|[go]\d+|none)$/.test(q.get('unit') || '') ? q.get('unit') : 'all');
+route('GET', '/api/ofertas', async (req, res, { user, query }) => {
+  send(res, 200, await ofertas.listaOfertas(user.id, await period(query, user.id)));
+});
+route('GET', '/api/ofertas/catalogo', async (req, res, { user }) => {
+  const [cat, produtos, alvos] = await Promise.all([ofertas.catalogo(user.id), ofertas.produtosVistos(user.id), ofertas.alvosMeta(user.id)]);
+  send(res, 200, { ...cat, produtos, ...alvos });
+}, { token: true });
+route('POST', '/api/ofertas', async (req, res, { user, body }) => send(res, 200, await ofertas.salvarOferta(user.id, body)), { token: true });
+route('PUT', '/api/ofertas/:id', async (req, res, { user, params, body }) => send(res, 200, await ofertas.salvarOferta(user.id, body, Number(params.id))), { token: true });
+route('POST', '/api/ofertas/:id/arquivar', async (req, res, { user, params, body }) => { await ofertas.arquivarOferta(user.id, Number(params.id), body.arquivar !== false); send(res, 200, { ok: true }); });
+route('POST', '/api/ofertas/:id/separar', async (req, res, { user, params }) => { await ofertas.separarOferta(user.id, Number(params.id)); send(res, 200, { ok: true }); });
+route('POST', '/api/unidades/:key/status', async (req, res, { user, params, body }) => { await ofertas.setStatusOferta(user.id, params.key, body.status); send(res, 200, { ok: true }); }, { token: true });
+route('PUT', '/api/unidades/:key/vinculos', async (req, res, { user, params, body }) => send(res, 200, await ofertas.salvarVinculos(user.id, params.key, body.links)), { token: true });
+route('GET', '/api/geral', async (req, res, { user, query }) => send(res, 200, await ofertas.geral(user.id, { ...(await period(query, user.id)), unit: unitQ(query) })));
+route('GET', '/api/trafego', async (req, res, { user, query }) => send(res, 200, await ofertas.trafego(user.id, { ...(await period(query, user.id)), unit: query.get('unit') })));
+route('GET', '/api/aovivo', async (req, res, { user, query }) => send(res, 200, await ofertas.aoVivo(user.id, { unit: unitQ(query) })));
+route('GET', '/api/funil', async (req, res, { user, query }) => send(res, 200, await ofertas.funil(user.id, await period(query, user.id))));
+route('GET', '/api/saude', async (req, res, { user, query }) => send(res, 200, await ofertas.saude(user.id, await period(query, user.id))));
+route('GET', '/api/saude/oferta', async (req, res, { user, query }) => send(res, 200, await ofertas.saudeOferta(user.id, { ...(await period(query, user.id)), unit: query.get('unit') })));
+route('GET', '/api/criativos', async (req, res, { user, query }) => send(res, 200, await ofertas.criativos(user.id, { ...(await period(query, user.id)), unit: unitQ(query) })));
+route('GET', '/api/trackeamento', async (req, res, { user, query }) => send(res, 200, await ofertas.trackeamento(user.id, { ...(await period(query, user.id)), publicUrl: await baseUrl(req, user.id) })));
+route('GET', '/api/regras', async (req, res, { user }) => send(res, 200, await regras.listar(user.id)));
+route('POST', '/api/regras', async (req, res, { user, body }) => send(res, 200, await regras.salvar(user.id, body)));
+route('PUT', '/api/regras/:id', async (req, res, { user, params, body }) => send(res, 200, await regras.salvar(user.id, body, Number(params.id))));
+route('DELETE', '/api/regras/:id', async (req, res, { user, params }) => { await regras.remover(user.id, Number(params.id)); send(res, 200, { ok: true }); });
+route('POST', '/api/regras/:id/ligar', async (req, res, { user, params, body }) => { await regras.ligar(user.id, Number(params.id), !!body.on); send(res, 200, { ok: true }); });
+route('POST', '/api/regras/:id/simular', async (req, res, { user, params }) => send(res, 200, await regras.simular(user.id, Number(params.id))));
+
+// Comparar com a UTMify: os numeros da UTMify chegam por importacao (POST com o token da API do painel)
+async function userPorToken(req) {
+  const t = String(req.headers['x-api-token'] || '');
+  if (!t) return null;
+  return db.prepare('SELECT id, name, email FROM users WHERE api_token = ?').get(t);
+}
+route('POST', '/api/utmify/import', async (req, res, { user, body }) => {
+  const u = user || (await userPorToken(req));
+  if (!u) throw new HttpError(401, 'Token inválido.');
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!re.test(body.date_from || '') || !re.test(body.date_to || '')) throw new HttpError(400, 'Informe date_from e date_to.');
+  const now = new Date().toISOString();
+  const sql = `INSERT INTO utmify_snapshots (user_id, date_from, date_to, level, entity_id, entity_name, dashboard, spend, revenue, gross, sales, pending, profit, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, date_from, date_to, level, entity_id) DO UPDATE SET entity_name = excluded.entity_name,
+    dashboard = excluded.dashboard, spend = excluded.spend, revenue = excluded.revenue, gross = excluded.gross, sales = excluded.sales, pending = excluded.pending,
+    profit = excluded.profit, updated_at = excluded.updated_at`;
+  const n = (v) => (v == null || !isFinite(Number(v)) ? null : Math.round(Number(v)));
+  const rows = (body.rows || []).slice(0, 2000).filter((r) => r.entity_id);
+  await db.batch(rows.map((r) => [sql, [u.id, body.date_from, body.date_to, ['account', 'campaign', 'total'].includes(r.level) ? r.level : 'account', String(r.entity_id), r.entity_name || null, r.dashboard || null, n(r.spend), n(r.revenue), n(r.gross), n(r.sales), n(r.pending), n(r.profit), now]]));
+  send(res, 200, { ok: true, rows: rows.length });
+}, { auth: false });
+route('GET', '/api/utmify/compare', async (req, res, { user, query }) => {
+  const { from, to } = await period(query, user.id);
+  const snaps = await db.prepare('SELECT * FROM utmify_snapshots WHERE user_id = ? AND date_from = ? AND date_to = ?').all(user.id, from, to);
+  const nosso = await metrics.campaigns(user.id, { from, to, account: 'all', level: 'account' });
+  const disponiveis = await db.prepare('SELECT date_from, date_to, MAX(updated_at) AS updated_at, COUNT(*) AS n FROM utmify_snapshots WHERE user_id = ? GROUP BY date_from, date_to ORDER BY date_to DESC, date_from DESC LIMIT 20').all(user.id);
+  send(res, 200, { from, to, utmify: snaps, nosso: nosso.rows.map(({ id, name, spend, revenue, sales, pending, profit }) => ({ id, name, spend, revenue, sales, pending, profit })), total: nosso.total, unattributed: nosso.unattributed, disponiveis });
+});
+
 // Dados de demonstracao
 route('POST', '/api/demo/load', async (req, res, { user }) => send(res, 200, await demo.loadDemo(user.id)));
 route('POST', '/api/demo/clear', async (req, res, { user }) => { await demo.clearDemo(user.id); send(res, 200, { ok: true }); });
@@ -364,7 +445,7 @@ route('POST', '/api/v1/orders', async (req, res, { body }) => {
 // Cron (Vercel / Supabase): GET /api/cron/sync com o header Authorization: Bearer CRON_SECRET
 route('GET', '/api/cron/sync', async (req, res) => {
   const secret = process.env.CRON_SECRET;
-  const got = String(req.headers.authorization || '').replace(/^Bearers+/i, '');
+  const got = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!secret || got.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(secret))) throw new HttpError(401, 'Não autorizado.');
   send(res, 200, { ok: true, results: await rotina() });
 }, { auth: false });
@@ -412,7 +493,8 @@ async function handle(req, res) {
   try {
     const m = url.pathname.match(r.re);
     const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]));
-    const user = await currentUser(req);
+    let user = await currentUser(req);
+    if (!user && r.token) user = await userPorToken(req);
     if (r.auth && !user) throw new HttpError(401, 'Faça login para continuar.');
     const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
     await r.handler(req, res, { user, params, body, query: url.searchParams });
@@ -427,6 +509,7 @@ async function rotina() {
   const users = await db.prepare("SELECT DISTINCT user_id FROM ad_accounts WHERE enabled = 1 AND id NOT LIKE 'act_demo%'").all();
   const out = [];
   for (const u of users) out.push(await meta.syncUser(u.user_id, 2).catch((e) => ({ error: e.message })));
+  out.push({ regras: await regras.rodarTodas().catch((e) => ({ error: e.message })) });
   await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   return out;
 }
