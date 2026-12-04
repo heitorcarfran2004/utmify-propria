@@ -318,6 +318,7 @@ function renderShell() {
         ${grupo('ofertas', 'Gestão de Ofertas', PAGES.ofertas ? 'box' : 'dash', ['ofertas', 'resumo', 'saude', 'funil'])}
         ${grupo('trafego', 'Gestão de Tráfego', 'trend', ['trafego', 'campanhas', 'trackeamento', 'criativos', 'regras'])}
         ${['vendas', 'utmify'].map(nav).join('')}
+        ${grupo('produtividade', 'Produtividade', 'target', ['produtividade'])}
         ${grupo('config', 'Configurações', 'cog', ['integracoes', 'utms', 'taxas', 'config'])}
       </nav>
       <div class="sidebar-foot">

@@ -9,6 +9,7 @@ const { PLATFORMS, normalizeOrder } = require('./lib/parsers');
 const { upsertOrder, sendPurchaseToCapi } = require('./lib/orders');
 const metrics = require('./lib/metrics');
 const ofertas = require('./lib/ofertas');
+const prod = require('./lib/produtividade');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
@@ -346,6 +347,16 @@ route('DELETE', '/api/expenses/:id', async (req, res, { user, params }) => {
   await db.prepare('DELETE FROM expenses WHERE user_id = ? AND id = ?').run(user.id, params.id);
   send(res, 200, { ok: true });
 });
+
+// ---------- Produtividade: tarefas do dia, agenda e cronometro de foco ----------
+route('GET', '/api/prod', async (req, res, { user, query }) => send(res, 200, await prod.estado(user.id, query.get('date'))));
+route('POST', '/api/prod/tarefas', async (req, res, { user, body }) => send(res, 200, await prod.novaTarefa(user.id, body)));
+route('PUT', '/api/prod/tarefas/:id', async (req, res, { user, params, body }) => send(res, 200, await prod.editaTarefa(user.id, Number(params.id), body)));
+route('DELETE', '/api/prod/tarefas/:id', async (req, res, { user, params }) => send(res, 200, await prod.apagaTarefa(user.id, Number(params.id))));
+route('POST', '/api/prod/atrasadas', async (req, res, { user }) => send(res, 200, await prod.trazAtrasadas(user.id)));
+route('POST', '/api/prod/agenda', async (req, res, { user, body }) => send(res, 200, await prod.novoEvento(user.id, body)));
+route('DELETE', '/api/prod/agenda/:id', async (req, res, { user, params }) => send(res, 200, await prod.apagaEvento(user.id, Number(params.id))));
+route('POST', '/api/prod/foco', async (req, res, { user, body }) => send(res, 200, await prod.foco(user.id, body)));
 
 // ---------- Gestao de ofertas, trafego, ao vivo, funil, saude, criativos, regras ----------
 const unitQ = (q) => (/^(all|[go]\d+|none)$/.test(q.get('unit') || '') ? q.get('unit') : 'all');
