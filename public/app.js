@@ -160,6 +160,78 @@ function modal(title, bodyHtml, { okText = 'Salvar', onOk, wide = false, hideOk 
   return bg;
 }
 
+/* ===== seletor proprio no lugar do <select> nativo (no celular o nativo abre em tela cheia) =====
+   Cada select.input das paginas ganha um botao com uma listinha compacta (com ✓ na opcao escolhida).
+   O <select> continua no lugar, escondido: o valor e o evento "change" seguem iguais para o resto do codigo.
+   Fica de fora: selects de janelas (modal), multiplos e os marcados com data-nativo. */
+const SEL = { aberto: null };
+I.seldn = '<polyline points="6 9 12 15 18 9"/>';
+function selFecha() { if (!SEL.aberto) return; SEL.aberto.pop.remove(); SEL.aberto.btn.classList.remove('aberto'); SEL.aberto = null; }
+function selRotulo(sel) {
+  const o = sel.options[sel.selectedIndex];
+  if (!o) return '';
+  return (matchMedia('(max-width: 700px)').matches && o.dataset.curto) || o.textContent;
+}
+function selBonito(sel) {
+  if (sel.dataset.bonito || sel.multiple || sel.size > 1 || sel.hasAttribute('data-nativo') || sel.closest('.lt-modal')) return;
+  sel.dataset.bonito = '1';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'input sel-btn' + (sel.classList.contains('sm') ? ' sm' : '');
+  btn.style.cssText = sel.style.cssText;
+  if (sel.title) btn.title = sel.title;
+  btn.innerHTML = `<span class="sel-txt"></span>${icon('seldn', 'class="sel-chev"')}`;
+  sel._pinta = () => { btn.firstChild.textContent = selRotulo(sel); btn.disabled = sel.disabled; };
+  sel._pinta();
+  sel.addEventListener('change', sel._pinta);
+  sel.classList.add('sel-oculto');
+  sel.after(btn);
+  btn.onclick = (e) => { e.stopPropagation(); if (SEL.aberto && SEL.aberto.sel === sel) return selFecha(); selAbre(sel, btn); };
+}
+function selAbre(sel, btn) {
+  selFecha();
+  const ops = [...sel.options];
+  const busca = ops.length > 10;
+  const pop = document.createElement('div');
+  pop.className = 'sel-pop';
+  pop.innerHTML = (busca ? '<input class="input sel-busca" placeholder="Buscar…" autocomplete="off">' : '') +
+    `<div class="sel-lista">${ops.map((o, i) => `<button type="button" class="sel-op ${i === sel.selectedIndex ? 'on' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${icon('check', 'class="sel-ck"')}<span>${esc(o.textContent)}</span></button>`).join('')}</div>`;
+  document.body.appendChild(pop);
+  // embaixo do botao (ou em cima, se nao couber), sempre dentro da tela
+  const r = btn.getBoundingClientRect();
+  const larg = Math.min(Math.max(r.width, 260), innerWidth - 16);
+  pop.style.width = larg + 'px';
+  pop.style.left = Math.min(Math.max(8, r.left), innerWidth - larg - 8) + 'px';
+  const baixo = innerHeight - r.bottom - 14, cima = r.top - 14;
+  const emCima = baixo < 230 && cima > baixo;
+  pop.style.maxHeight = Math.max(160, Math.min(380, emCima ? cima : baixo)) + 'px';
+  if (emCima) pop.style.bottom = innerHeight - r.top + 6 + 'px'; else pop.style.top = r.bottom + 6 + 'px';
+  btn.classList.add('aberto');
+  SEL.aberto = { sel, btn, pop };
+  pop.addEventListener('click', (e) => e.stopPropagation());
+  pop.querySelectorAll('.sel-op').forEach((b) => (b.onclick = () => {
+    const i = Number(b.dataset.i);
+    selFecha();
+    if (sel.selectedIndex !== i) { sel.selectedIndex = i; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    sel._pinta?.();
+  }));
+  pop.querySelector('.sel-op.on')?.scrollIntoView({ block: 'nearest' });
+  if (busca) {
+    const inp = pop.querySelector('.sel-busca');
+    inp.oninput = () => { const q = normNome(inp.value); pop.querySelectorAll('.sel-op').forEach((b) => { b.hidden = !!q && !normNome(b.textContent).includes(q); }); };
+    if (!matchMedia('(pointer: coarse)').matches) inp.focus();
+  }
+}
+document.addEventListener('click', selFecha);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') selFecha(); });
+addEventListener('resize', () => { selFecha(); $$('select[data-bonito]').forEach((s) => s._pinta?.()); });
+document.addEventListener('scroll', (e) => { if (SEL.aberto && !SEL.aberto.pop.contains(e.target)) selFecha(); }, true);
+new MutationObserver(() => {
+  $$('select.input').forEach(selBonito);
+  $$('.sel-btn').forEach((b) => { const s = b.previousElementSibling; if (!s || s.tagName !== 'SELECT') b.remove(); });
+  if (SEL.aberto && !SEL.aberto.btn.isConnected) selFecha();
+}).observe(document.body, { childList: true, subtree: true });
+
 function copy(text) {
   (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => toast('Copiado!', 'ok')).catch(() => {
     const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); toast('Copiado!', 'ok');
@@ -327,10 +399,12 @@ function renderShell() {
         <button class="btn ghost sm" id="logout" title="Sair">${icon('out')}</button>
       </div>
     </aside>
+    <div class="side-bg" id="sideBg"></div>
     <div class="main">
       <header class="topbar">
         <button class="btn ghost sm menu-btn" id="menuBtn">${icon('menu')}</button>
         <h1 id="pageTitle"></h1>
+        <span class="atualizado" id="atualizado"></span>
         <div class="row" id="filters"></div>
       </header>
       <main class="content" id="content"></main>
@@ -338,11 +412,14 @@ function renderShell() {
   </div>`;
   $('#logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); state.user = null; renderAuth(); };
   $('#menuBtn').onclick = () => $('#sidebar').classList.toggle('open');
+  // com o menu aberto, a camada cobre a pagina: o toque fora so fecha o menu, nao clica no que esta embaixo
+  $('#sideBg').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); $('#sidebar').classList.remove('open'); });
+  $('#sideBg').addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   $$('.nav-group').forEach((d) => d.addEventListener('toggle', () => store.set('nav_' + d.dataset.grupo, d.open)));
 }
 
 function seletorMoeda() {
-  return `<select class="input" id="moedaSel" title="Moeda do painel" style="width:auto">${Object.entries(MOEDAS).map(([k, [s, n]]) => `<option value="${k}" ${MOEDA.atual === k ? 'selected' : ''}>${s} ${n}</option>`).join('')}</select>`;
+  return `<select class="input" id="moedaSel" title="Moeda do painel" style="width:auto">${Object.entries(MOEDAS).map(([k, [s, n]]) => `<option value="${k}" data-curto="${s}" ${MOEDA.atual === k ? 'selected' : ''}>${s} ${n}</option>`).join('')}</select>`;
 }
 function ligaMoeda() {
   const sel = $('#moedaSel');
@@ -359,9 +436,9 @@ function ligaMoeda() {
 function ultimaSync() { return state.accounts.map((a) => a.last_sync).filter(Boolean).sort().pop() || null; }
 function textoAtualizado() {
   const s = ultimaSync();
-  if (!s) return 'Sem sincronização';
+  if (!s) return 'sem sincronização';
   const min = Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 60000));
-  return 'Atualizado ' + (min < 1 ? 'agora' : min < 60 ? 'há ' + min + ' min' : min < 1440 ? 'há ' + Math.floor(min / 60) + ' h' : 'há ' + Math.floor(min / 1440) + ' d');
+  return (min < 1 ? 'agora' : min < 60 ? 'há ' + min + ' min' : min < 1440 ? 'há ' + Math.floor(min / 60) + ' h' : 'há ' + Math.floor(min / 1440) + ' d');
 }
 async function recarregaContas(forcar) {
   if (!forcar && Date.now() - (state.contasEm || 0) < 60000) return;
@@ -371,8 +448,9 @@ async function recarregaContas(forcar) {
 setInterval(() => { const el = $('#atualizado'); if (el) el.lastChild.textContent = ' ' + textoAtualizado(); recarregaContas(); }, 30000);
 function barraPriv() {
   const s = ultimaSync();
-  return `<span class="atualizado" id="atualizado" title="${s ? 'Gasto do Meta sincronizado em ' + esc(localTime(s)) + '. As vendas entram na hora.' : 'O Meta ainda não sincronizou'}">${icon('clock')}<span> ${textoAtualizado()}</span></span>
-    <button class="btn ghost sm priv ${PRIV.valores ? 'on' : ''}" id="privValores" title="${PRIV.valores ? 'Mostrar valores' : 'Esconder valores'}">${icon(PRIV.valores ? 'eyeoff' : 'eye')}</button>
+  const at = $('#atualizado');
+  if (at) { at.title = s ? 'Gasto do Meta sincronizado em ' + localTime(s) + '. As vendas entram na hora.' : 'O Meta ainda não sincronizou'; at.innerHTML = `${icon('clock')}<span> ${textoAtualizado()}</span>`; }
+  return `    <button class="btn ghost sm priv ${PRIV.valores ? 'on' : ''}" id="privValores" title="${PRIV.valores ? 'Mostrar valores' : 'Esconder valores'}">${icon(PRIV.valores ? 'eyeoff' : 'eye')}</button>
     <button class="btn ghost sm priv ${PRIV.nomes ? 'on' : ''}" id="privNomes" title="${PRIV.nomes ? 'Mostrar nomes das ofertas' : 'Esconder nomes das ofertas'}">${icon('type')}</button>`;
 }
 function ligaPriv() {
@@ -405,7 +483,7 @@ function renderFilters(show) {
         </div>
       </div>
     </div>
-    <button class="btn ${state.recarregando ? 'girando' : ''}" id="refreshBtn" title="Atualizar" ${state.recarregando ? 'disabled' : ''}>${icon('refresh')}</button>`;
+    ${currentPage() === 'dashboard' ? '' : `<button class="btn ${state.recarregando ? 'girando' : ''}" id="refreshBtn" title="Atualizar" ${state.recarregando ? 'disabled' : ''}>${icon('refresh')}</button>`}`;
   ligaMoeda();
   ligaPriv();
   if ($('#accSel')) $('#accSel').onchange = (e) => { state.account = e.target.value; store.set('account', state.account); route(); };
@@ -419,7 +497,7 @@ function renderFilters(show) {
     store.set('from', state.from); store.set('to', state.to);
     setPreset('custom');
   };
-  $('#refreshBtn').onclick = async (e) => {
+  if ($('#refreshBtn')) $('#refreshBtn').onclick = async (e) => {
     const b = e.currentTarget;
     if (b.classList.contains('girando')) return;
     b.classList.add('girando'); b.disabled = true; state.recarregando = true;

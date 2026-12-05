@@ -492,7 +492,11 @@ button.pill { cursor: pointer; }
 .atualizado svg { width: 14px; height: 14px; }
 .btn.priv svg { width: 17px; height: 17px; }
 .btn.priv.on { color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, transparent); }
-@media (max-width: 700px) { .atualizado span { display: none; } }
+/* "atualizado ha": a direita do titulo, apagadinho */
+.topbar .atualizado { order: 0; font-size: 11.5px; opacity: .6; }
+.topbar .atualizado:hover { opacity: 1; }
+.topbar .atualizado svg { width: 12px; height: 12px; }
+@media (max-width: 700px) { .topbar h1 { min-width: 0; } .topbar .atualizado { font-size: 11px; } .topbar #filters { width: 100%; } }
 
 /* botao de atualizar: icone girando e conteudo esmaecido enquanto recarrega */
 @keyframes girar { to { transform: rotate(360deg); } }
@@ -684,3 +688,31 @@ button.pill { cursor: pointer; }
   .rm-tela-info { margin-left: 0; width: 100%; }
   .rm-tela-area { max-height: calc(100dvh - 330px); }
 }
+
+/* camada atras do menu no celular: tocar fora so fecha o menu */
+.side-bg { display: none; }
+@media (max-width: 860px) {
+  .sidebar.open + .side-bg { display: block; position: fixed; inset: 0; z-index: 99; background: rgba(0, 0, 0, .55); backdrop-filter: blur(2px); -webkit-tap-highlight-color: transparent; animation: sideBg .18s ease-out; }
+}
+@keyframes sideBg { from { opacity: 0; } to { opacity: 1; } }
+
+/* seletor proprio (no lugar do <select> nativo) */
+select.sel-oculto { display: none !important; }
+.sel-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; padding-right: 11px; min-width: 0; color: var(--text); }
+.sel-btn:hover { border-color: color-mix(in srgb, var(--line2) 60%, var(--muted)); }
+.sel-btn.aberto { border-color: var(--blue); }
+.sel-btn:disabled { opacity: .5; cursor: not-allowed; }
+.sel-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sel-chev { width: 14px; height: 14px; flex-shrink: 0; color: var(--dim); transition: transform .15s; }
+.sel-btn.aberto .sel-chev { transform: rotate(180deg); }
+.sel-pop { position: fixed; z-index: 300; display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1px solid var(--line2); border-radius: 12px; padding: 6px; box-shadow: 0 18px 50px rgba(0, 0, 0, .55); animation: selPop .12s ease-out; }
+@keyframes selPop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.sel-busca { padding: 7px 10px; font-size: 13px; }
+.sel-lista { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.sel-op { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: var(--muted); padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; font-size: 14px; }
+.sel-op:hover { background: var(--card2); color: var(--text); }
+.sel-op.on { background: var(--card2); color: #fff; font-weight: 600; }
+.sel-op span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sel-ck { width: 15px; height: 15px; flex-shrink: 0; visibility: hidden; }
+.sel-op.on .sel-ck { visibility: visible; }
+.sel-op:disabled { opacity: .4; cursor: default; }
