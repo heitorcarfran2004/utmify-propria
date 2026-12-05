@@ -755,3 +755,9 @@ select.sel-oculto { display: none !important; }
 .rm-anx-env { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 4px; max-width: 85%; }
 .rm-anx-env span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 4px 9px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line2); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-anx-env svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+/* ditado ao vivo: microfone sempre a mostra (ao lado do enviar) e vermelho pulsando enquanto ouve */
+.rm-envio.pode-ditar:not(.gravando) .rm-mic { display: inline-flex !important; }
+.rm-envio.pode-ditar:not(.gravando).com-texto #rmEnviar { display: inline-flex; }
+.rm-envio.ditando .rm-mic { color: #fff; background: var(--rm, #ef4444); border-color: var(--rm, #ef4444); animation: rmOuvindo 1.4s ease-in-out infinite; }
+@keyframes rmOuvindo { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--rm, #ef4444) 55%, transparent); } 50% { box-shadow: 0 0 0 7px transparent; } }

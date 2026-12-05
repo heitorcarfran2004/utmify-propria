@@ -28,7 +28,7 @@ Object.assign(PAGES, {
   remoto: { title: 'Acesso Remoto', icon: 'monitor', render: pageRemoto },
 });
 
-const RM = { d: null, sid: '', view: 'conversas', filtro: 'todas', busca: '', dados: null, skew: 0, chaveChat: '', chaveLista: '', telaAt: '', modo: 'esq', zoom: 1, ultimoXY: null, gen: 0, novaPendente: null, grav: null, descartados: new Set(), anexos: [] };
+const RM = { d: null, sid: '', view: 'conversas', filtro: 'todas', busca: '', dados: null, skew: 0, chaveChat: '', chaveLista: '', telaAt: '', modo: 'esq', zoom: 1, ultimoXY: null, gen: 0, novaPendente: null, grav: null, descartados: new Set(), anexos: [], dita: null };
 const SENSIVEL = /\b(compr|pag[aou]|pagamento|public|apag|delet|exclu|remov|sub(ir|a|indo)\b|ativ|transfer|saque|sacar|reembols|deploy|push)/i;
 
 const rmAgo = (iso) => {
@@ -233,14 +233,14 @@ function rmChat() {
       ${pendentes.map(blocoEnvio).join('')}
     </div>
     ${RM.anexos.length ? `<div class="rm-anx">${RM.anexos.map((x) => `<div class="rm-anx-it" title="${esc(x.nome)}">${x.url ? `<img src="${x.url}" alt="">` : `<span class="rm-anx-ico">${icon('arq')}</span>`}<span class="rm-anx-nome">${esc(x.nome)}<small>${rmTam(x.tam)}</small></span><button type="button" class="rm-anx-x" data-tira="${x.id}" title="Tirar">${icon('xis')}</button></div>`).join('')}</div>` : ''}
-    <form class="rm-envio ${RM.grav ? 'gravando' : ''}" id="rmEnvio">
+    <form class="rm-envio ${RM.grav ? 'gravando' : ''} ${RM_DITADO ? 'pode-ditar' : ''} ${RM.dita ? 'ditando' : ''}" id="rmEnvio">
       ${RM.grav
         ? `<button type="button" class="btn ghost" id="rmGravX" title="Descartar o áudio">${icon('trash')}</button>
            <div class="rm-grav"><span class="rm-grav-pt"></span><b id="rmGravT">${rmDur((Date.now() - RM.grav.inicio) / 1000)}</b><span class="dim">Gravando…</span></div>`
         : `<button type="button" class="btn ghost rm-clip" id="rmClip" ${ocupado ? 'disabled' : ''} title="Anexar foto ou arquivo">${icon('clip')}</button>
            <input type="file" id="rmArq" multiple hidden>
-           <textarea class="input" id="rmTexto" rows="1" placeholder="${ocupado ? 'Espere o Claude terminar…' : 'Mensagem ou áudio para o Claude…'}"></textarea>
-           <button type="button" class="btn ghost rm-mic" id="rmMic" ${ocupado ? 'disabled' : ''} title="Gravar áudio">${icon('mic')}</button>`}
+           <textarea class="input" id="rmTexto" rows="1" placeholder="${RM.dita ? 'Pode falar…' : ocupado ? 'Espere o Claude terminar…' : RM_DITADO ? 'Escreva ou toque no microfone e fale…' : 'Mensagem ou áudio para o Claude…'}"></textarea>
+           <button type="button" class="btn ghost rm-mic" id="rmMic" ${ocupado && !RM_DITADO ? 'disabled' : ''} title="${RM_DITADO ? (RM.dita ? 'Parar o ditado' : 'Falar (o texto aparece enquanto você fala)') : 'Gravar áudio'}">${icon('mic')}</button>`}
       <button class="btn rm-red" id="rmEnviar" ${ocupado && !RM.grav ? 'disabled' : ''} title="Enviar">${icon('send')}</button>
     </form>`;
   const ta = $('#rmTexto');
@@ -251,7 +251,8 @@ function rmChat() {
     ta.oninput = ajusta; ajusta();
     if (foco) ta.focus();
     ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); $('#rmEnvio').requestSubmit(); } };
-    $('#rmMic').onclick = () => { if (!ocupado) rmGravar(conv); };
+    // com ditado do navegador: o microfone escreve na caixa enquanto voce fala; sem ele: grava audio e o PC transcreve
+    $('#rmMic').onclick = () => { if (RM_DITADO) rmDitado(); else if (!ocupado) rmGravar(conv); };
     $('#rmClip').onclick = () => $('#rmArq').click();
     $('#rmArq').onchange = (e) => { rmAnexa([...e.target.files]); e.target.value = ''; };
     // print colado (Ctrl+V) no computador tambem vira anexo
@@ -259,7 +260,7 @@ function rmChat() {
   } else {
     $('#rmGravX').onclick = () => rmGravParar(false);
   }
-  $('#rmEnvio').onsubmit = (e) => { e.preventDefault(); if (RM.grav) rmGravParar(true); else if (!ocupado) rmEnviar(ta.value, conv); };
+  $('#rmEnvio').onsubmit = (e) => { e.preventDefault(); if (RM.grav) rmGravParar(true); else if (!ocupado) { rmDitadoPara(); rmEnviar(ta.value, conv); } };
   $$('[data-tira]', el).forEach((b) => (b.onclick = () => { const i = RM.anexos.findIndex((x) => x.id === Number(b.dataset.tira)); if (i >= 0) { if (RM.anexos[i].url) URL.revokeObjectURL(RM.anexos[i].url); RM.anexos.splice(i, 1); } RM.chaveChat = ''; rmChat(); }));
   $$('[data-conf-nao]', el).forEach((b) => (b.onclick = () => { RM.descartados.add(Number(b.dataset.confNao)); RM.chaveChat = ''; rmChat(); }));
   $$('[data-conf-sim]', el).forEach((b) => (b.onclick = async () => {
@@ -300,6 +301,72 @@ async function rmEnviar(texto, conv, cwd, jaConfirmado, caminhos) {
     await rmCarrega();
     rmChat();
   } catch (e) { toast(e.message, 'err'); if (btn) btn.disabled = false; }
+}
+
+/* ---------- ditado ao vivo ----------
+   Usa o reconhecimento de voz do proprio navegador (Chrome no Android e no PC, Edge, Safari): as palavras aparecem
+   na caixa enquanto voce fala, de graca e sem passar pelo PC. Cada frase e uma "sessao" curta que reinicia sozinha
+   (o modo continuo do Chrome no Android repete palavras). Onde nao existe, o microfone volta a gravar audio (Whisper no PC). */
+const RM_DITADO = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+const rmJunta = (a, b) => (!a ? b : !b ? a : /\s$/.test(a) || /^[\s.,!?;:]/.test(b) ? a + b : a + ' ' + b);
+function rmDitadoPinta() {
+  const f = $('#rmEnvio');
+  if (f) f.classList.toggle('ditando', !!RM.dita);
+  const ta = $('#rmTexto');
+  if (ta) ta.placeholder = RM.dita ? 'Pode falar…' : 'Escreva ou toque no microfone e fale…';
+}
+function rmDitado() {
+  if (RM.dita) return rmDitadoPara();
+  const ta = $('#rmTexto');
+  if (!ta) return;
+  const r = new RM_DITADO();
+  r.lang = 'pt-BR';
+  r.continuous = false;
+  r.interimResults = true;
+  r.maxAlternatives = 1;
+  const s = { rec: r, base: ta.value, fim: '', ultimo: Date.now(), sid: RM.sid };
+  RM.dita = s;
+  const escreve = (txt) => {
+    const t = $('#rmTexto');
+    if (!t) return;
+    t.value = txt;
+    t.dispatchEvent(new Event('input'));
+    t.scrollTop = t.scrollHeight;
+  };
+  r.onresult = (e) => {
+    let fim = '', meio = '';
+    for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fim += e.results[i][0].transcript) : (meio += e.results[i][0].transcript));
+    s.fim = fim.trim();
+    s.ultimo = Date.now();
+    escreve(rmJunta(s.base, rmJunta(s.fim, meio.trim())));
+  };
+  r.onerror = (e) => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Sem acesso ao microfone. Libere o microfone para o site nas configurações do navegador.', 'err');
+    else if (e.error === 'network') toast('O ditado precisa de internet.', 'err');
+    else toast('O ditado parou: ' + e.error, 'err');
+    rmDitadoPara();
+  };
+  r.onend = () => {
+    // fecha a frase e, se ainda estiver ditando, abre a proxima
+    s.base = rmJunta(s.base, s.fim); s.fim = '';
+    if (RM.dita !== s) return;
+    escreve(s.base);
+    const t = $('#rmTexto');
+    if (!t || RM.sid !== s.sid || Date.now() - s.ultimo > 40000) return rmDitadoPara(); // saiu da conversa ou 40 s em silencio
+    try { r.start(); } catch { rmDitadoPara(); }
+  };
+  try { r.start(); } catch (e) { RM.dita = null; return toast('Não consegui ligar o ditado: ' + e.message, 'err'); }
+  if (navigator.vibrate) navigator.vibrate(20);
+  rmDitadoPinta();
+  ta.focus();
+}
+function rmDitadoPara() {
+  const s = RM.dita;
+  if (!s) return;
+  RM.dita = null;
+  try { s.rec.stop(); } catch { /* ja parou */ }
+  rmDitadoPinta();
 }
 
 /* ---------- mensagem de voz ----------
