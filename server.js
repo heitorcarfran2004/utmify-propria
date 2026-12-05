@@ -11,6 +11,7 @@ const metrics = require('./lib/metrics');
 const ofertas = require('./lib/ofertas');
 const prod = require('./lib/produtividade');
 const remoto = require('./lib/remoto');
+const reset = require('./lib/reset');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
@@ -358,6 +359,11 @@ route('POST', '/api/prod/atrasadas', async (req, res, { user }) => send(res, 200
 route('POST', '/api/prod/agenda', async (req, res, { user, body }) => send(res, 200, await prod.novoEvento(user.id, body)));
 route('DELETE', '/api/prod/agenda/:id', async (req, res, { user, params }) => send(res, 200, await prod.apagaEvento(user.id, Number(params.id))));
 route('POST', '/api/prod/foco', async (req, res, { user, body }) => send(res, 200, await prod.foco(user.id, body)));
+
+// Reset de campanhas (Gestao de Trafego): desativa as do dia e religa as de ontem, por dash ou todas
+route('GET', '/api/reset', async (req, res, { user }) => send(res, 200, await reset.estado(user.id)));
+route('POST', '/api/reset/executar', async (req, res, { user, body }) => send(res, 200, await reset.executar(user.id, body)));
+route('PUT', '/api/reset/dashes', async (req, res, { user, body }) => send(res, 200, await reset.salvarDashes(user.id, body)));
 
 // Acesso remoto: o celular (sessao) manda comandos; o agente do PC (x-api-token) busca e responde
 route('GET', '/api/remoto', async (req, res, { user, query }) => send(res, 200, await remoto.estado(user.id, query)));
