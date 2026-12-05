@@ -948,3 +948,8 @@ select.sel-oculto { display: none !important; }
 .sm-aprov-banner { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-color: rgba(168,85,247,.5); background: linear-gradient(90deg, rgba(168,85,247,.14), transparent); }
 .sm-aprov-banner > div:first-child { display: flex; flex-direction: column; gap: 4px; }
 .sm-aprov-banner span { color: var(--muted, #9aa4b2); font-size: 13px; }
+.sm-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: #111; font-size: 26px; line-height: 1; padding: 0 0 3px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.35); display: grid; place-items: center; z-index: 2; opacity: .85; transition: opacity .15s, transform .15s; }
+.sm-nav:hover { opacity: 1; transform: translateY(-50%) scale(1.08); }
+.sm-nav[hidden] { display: none; }
+.sm-nav-prev { left: 8px; } .sm-nav-next { right: 8px; }
+@media (hover: none) { .sm-nav { display: none; } }

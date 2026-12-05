@@ -202,7 +202,7 @@ function smPreview(f, k) {
     return `<div class="sm-tela sm-tela-reel"><video src="${esc(v.url)}" ${f.capa ? `poster="${esc(f.capa)}"` : ''} preload="metadata" playsinline controls loop></video><span class="sm-tag">${icon('play')} Reel</span></div>`;
   }
   return `<div class="sm-tela sm-tela-car"><div class="sm-slides" data-slides>${ms.map((m) => (m.tipo === 'video' ? `<video src="${esc(m.url)}" playsinline controls preload="metadata"></video>` : `<img src="${esc(m.url)}" loading="lazy" alt="">`)).join('')}</div>
-    ${ms.length > 1 ? `<div class="sm-dots">${ms.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><span class="sm-tag">1/${ms.length}</span>` : ''}</div>`;
+    ${ms.length > 1 ? `<button type="button" class="sm-nav sm-nav-prev" data-nav="-1" aria-label="Slide anterior" hidden>‹</button><button type="button" class="sm-nav sm-nav-next" data-nav="1" aria-label="Próximo slide">›</button><div class="sm-dots">${ms.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><span class="sm-tag">1/${ms.length}</span>` : ''}</div>`;
 }
 function smPost(f, k) {
   const [rot, cls] = SM_STATUS[f.status] || [f.status, ''];
@@ -246,8 +246,16 @@ function smLigaFila(c, fila) {
     const tela = el.parentElement;
     $$('.sm-dots i', tela).forEach((d, k) => d.classList.toggle('on', k === i));
     const tag = $('.sm-tag', tela); if (tag) tag.textContent = `${i + 1}/${el.children.length}`;
+    const pv = $('.sm-nav-prev', tela), nx = $('.sm-nav-next', tela);
+    if (pv) pv.hidden = i <= 0; if (nx) nx.hidden = i >= el.children.length - 1;
   }, 60)));
-  $$('[data-ac]', c).forEach((b) => b.onclick = async () => {
+  // setinhas (mouse): passam um slide por vez
+  $('[data-nav]', c).forEach((b) => b.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const el = $('[data-slides]', b.parentElement);
+    el.scrollBy({ left: Number(b.dataset.nav) * el.clientWidth, behavior: 'smooth' });
+  });
+  $('[data-ac]', c).forEach((b) => b.onclick = async () => {
     const id = Number(b.dataset.id), ac = b.dataset.ac;
     const f = fila.find((x) => x.id === id);
     if (ac === 'editar') {
