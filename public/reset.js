@@ -168,10 +168,14 @@ function rsEditar() {
   const d = RS.dados;
   const todas = d.todas_contas;
   let lista = d.dashes.map((x) => ({ nome: x.nome, contas: [...x.contas] }));
-  const bg = modal('Editar dashes', '<div id="rsEdLista"></div><button class="btn sm ghost" id="rsEdNovo" style="margin-top:10px">' + icon('plus') + ' Novo dash</button>', {
+  const ocultas = new Set(d.ocultas || []);
+  const bg = modal('Editar dashes', '<div id="rsEdLista"></div><button class="btn sm ghost" id="rsEdNovo" style="margin-top:10px">' + icon('plus') + ' Novo dash</button>' +
+    `<details class="rs-ed" style="margin-top:14px"><summary><b>Fora do Reset</b><span class="dim" id="rsEdForaN">${ocultas.size} conta${ocultas.size === 1 ? '' : 's'}</span></summary>
+      <p class="dim" style="margin:0 12px 8px;font-size:12.5px">Contas que você não usa mais: os botões nunca mexem nelas, nem no geral. O rastreio delas continua.</p>
+      <div class="rs-ed-contas">${todas.filter((x) => x.ativa || ocultas.has(x.id)).map((x) => `<label><input type="checkbox" data-fora value="${esc(x.id)}" ${ocultas.has(x.id) ? 'checked' : ''}> ${esc(x.nome)}</label>`).join('')}</div></details>`, {
     okText: 'Salvar', wide: true,
     onOk: async () => {
-      await api('/api/reset/dashes', { method: 'PUT', body: { dashes: lista } });
+      await api('/api/reset/dashes', { method: 'PUT', body: { dashes: lista, ocultas: [...ocultas] } });
       toast('Dashes salvos.', 'ok');
       route();
     },
@@ -191,6 +195,7 @@ function rsEditar() {
       cb.closest('details').querySelector('summary .dim').textContent = `${ds.contas.length} conta${ds.contas.length === 1 ? '' : 's'}`;
     }));
   };
+  $$('input[data-fora]', bg).forEach((cb) => (cb.onchange = () => { if (cb.checked) ocultas.add(cb.value); else ocultas.delete(cb.value); $('#rsEdForaN', bg).textContent = `${ocultas.size} conta${ocultas.size === 1 ? '' : 's'}`; }));
   $('#rsEdNovo', bg).onclick = () => { lista.push({ nome: '', contas: [], novo: true }); desenha(); $$('[data-nome]', bg).pop()?.focus(); };
   desenha();
 }
