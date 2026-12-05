@@ -308,7 +308,7 @@ const PAGES = {
 function renderShell() {
   const u = state.user;
   const nav = (k) => (PAGES[k] ? `<a href="#/${k}" data-page="${k}">${icon(PAGES[k].icon)} ${PAGES[k].nav || PAGES[k].title}</a>` : '');
-  const grupo = (id, nome, ic, ks) => `<details class="nav-group" data-grupo="${id}" ${store.get('nav_' + id, true) ? 'open' : ''}><summary>${icon(ic)} ${nome} ${icon('chev', 'class="chev"')}</summary><div class="nav-sub">${ks.map(nav).join('')}</div></details>`;
+  const grupo = (id, nome, ic, ks, extra = '') => `<details class="nav-group" data-grupo="${id}" ${store.get('nav_' + id, true) ? 'open' : ''}><summary>${icon(ic)} ${nome} ${icon('chev', 'class="chev"')}</summary><div class="nav-sub">${ks.map(nav).join('')}${extra}</div></details>`;
   $('#app').innerHTML = `
   <div class="layout">
     <aside class="sidebar" id="sidebar">
@@ -318,7 +318,7 @@ function renderShell() {
         ${grupo('ofertas', 'Gestão de Ofertas', PAGES.ofertas ? 'box' : 'dash', ['ofertas', 'resumo', 'saude', 'funil'])}
         ${grupo('trafego', 'Gestão de Tráfego', 'trend', ['trafego', 'campanhas', 'trackeamento', 'criativos', 'regras'])}
         ${['vendas', 'utmify'].map(nav).join('')}
-        ${grupo('produtividade', 'Produtividade', 'target', ['produtividade'])}
+        ${grupo('qg', 'QG', 'bolt', ['produtividade', 'remoto'], `<a href="https://radarlowspy.vercel.app" target="_blank" rel="noopener">${icon('swipe')} Swipe ${icon('ext', 'class="nav-ext"')}</a>`)}
         ${grupo('config', 'Configurações', 'cog', ['integracoes', 'utms', 'taxas', 'config'])}
       </nav>
       <div class="sidebar-foot">

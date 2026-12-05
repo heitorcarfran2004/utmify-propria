@@ -10,6 +10,7 @@ const { upsertOrder, sendPurchaseToCapi } = require('./lib/orders');
 const metrics = require('./lib/metrics');
 const ofertas = require('./lib/ofertas');
 const prod = require('./lib/produtividade');
+const remoto = require('./lib/remoto');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
@@ -358,6 +359,15 @@ route('POST', '/api/prod/agenda', async (req, res, { user, body }) => send(res, 
 route('DELETE', '/api/prod/agenda/:id', async (req, res, { user, params }) => send(res, 200, await prod.apagaEvento(user.id, Number(params.id))));
 route('POST', '/api/prod/foco', async (req, res, { user, body }) => send(res, 200, await prod.foco(user.id, body)));
 
+// Acesso remoto: o celular (sessao) manda comandos; o agente do PC (x-api-token) busca e responde
+route('GET', '/api/remoto', async (req, res, { user, query }) => send(res, 200, await remoto.estado(user.id, query)));
+route('POST', '/api/remoto/comando', async (req, res, { user, body }) => send(res, 200, await remoto.comando(user.id, body)));
+route('POST', '/api/remoto/ajustes', async (req, res, { user, body }) => send(res, 200, await remoto.ajustes(user.id, body)));
+route('DELETE', '/api/remoto/aparelhos/:id', async (req, res, { user, params }) => send(res, 200, await remoto.removeAparelho(user.id, params.id)));
+route('GET', '/api/remoto/tela', async (req, res, { user, query }) => send(res, 200, await remoto.tela(user.id, query), { 'Cache-Control': 'no-store' }));
+route('POST', '/api/remoto/agente/ping', async (req, res, { user, body }) => send(res, 200, await remoto.ping(user.id, body)), { token: true });
+route('POST', '/api/remoto/agente/tela', async (req, res, { user, body }) => send(res, 200, await remoto.agenteTela(user.id, body)), { token: true });
+
 // ---------- Gestao de ofertas, trafego, ao vivo, funil, saude, criativos, regras ----------
 const unitQ = (q) => (/^(all|[go]\d+|none)$/.test(q.get('unit') || '') ? q.get('unit') : 'all');
 route('GET', '/api/ofertas', async (req, res, { user, query }) => {
@@ -522,6 +532,7 @@ async function rotina() {
   for (const u of users) out.push(await meta.syncUser(u.user_id, 2).catch((e) => ({ error: e.message })));
   out.push({ regras: await regras.rodarTodas().catch((e) => ({ error: e.message })) });
   await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
+  await remoto.limpa3dias().catch(() => {});
   return out;
 }
 

@@ -15,7 +15,7 @@ Object.assign(I, {
 });
 
 Object.assign(PAGES, {
-  produtividade: { title: 'Produtividade', nav: 'Meu Dia', icon: 'target', render: pageProdutividade },
+  produtividade: { title: 'Produtividade', icon: 'target', render: pageProdutividade },
 });
 
 const PD = { data: null, skew: 0, mesVisto: null };
