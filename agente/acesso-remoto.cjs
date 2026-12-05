@@ -7,6 +7,7 @@
    - Mensagem do celular: roda o Claude da extensao do VS Code em modo sem tela (-p) na mesma conversa (--resume).
    - Tela ao vivo: so enquanto alguem esta olhando, manda ~1 print por segundo e executa clique, rolagem e teclado.
    - Audio do celular: transcreve aqui no PC com o Whisper (agente/transcrever.py) e manda o texto para o Claude.
+   - Anexos do celular (fotos, prints, PDFs): salva em Downloads\\Anexos do celular e passa os caminhos para o Claude abrir.
    - Mantem o PC acordado (sem suspender por inatividade) enquanto estiver rodando, se o ajuste "Manter acordado" estiver ligado.
    Uso: node agente/acesso-remoto.cjs        (o agente/instalar.cjs poe para abrir sozinho com o Windows)
         node agente/acesso-remoto.cjs --sair (fecha o agente que estiver rodando) */
@@ -17,7 +18,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
-const VERSAO = '1.1';
+const VERSAO = '1.2';
 const URL_BASE = (process.env.TRACKER_URL || 'https://lowspytracker.vercel.app').replace(/\/+$/, '');
 const NOME = process.env.REMOTO_NOME || os.hostname();
 const PORTA_TRAVA = Number(process.env.REMOTO_TRAVA) || 47231; // uma copia so por PC
@@ -202,6 +203,30 @@ function resultado(id, status, res) {
 // mesmas palavras que pedem confirmacao no celular (compra, pagamento, publicar, apagar, subir...)
 const SENSIVEL = /\b(compr|pag[aou]|pagamento|public|apag|delet|exclu|remov|sub(ir|a|indo)\b|ativ|transfer|saque|sacar|reembols|deploy|push)/i;
 
+// anexos: cada mensagem ganha uma pasta em Downloads\Anexos do celular (o Claude abre pelo caminho)
+const PASTA_ANEXOS = path.join(os.homedir(), 'Downloads', 'Anexos do celular');
+function salvarAnexos(id, anexos) {
+  const n = new Date();
+  const p2 = (x) => String(x).padStart(2, '0');
+  const dir = path.join(PASTA_ANEXOS, `${n.getFullYear()}-${p2(n.getMonth() + 1)}-${p2(n.getDate())} ${p2(n.getHours())}h${p2(n.getMinutes())} (${id})`);
+  fs.mkdirSync(dir, { recursive: true });
+  const usados = new Set();
+  return anexos.map((x) => {
+    let nome = path.basename(String(x.nome || 'arquivo')).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_') || 'arquivo';
+    const ext = path.extname(nome), base = nome.slice(0, nome.length - ext.length);
+    for (let i = 2; usados.has(nome.toLowerCase()); i++) nome = `${base} (${i})${ext}`;
+    usados.add(nome.toLowerCase());
+    const f = path.join(dir, nome);
+    fs.writeFileSync(f, Buffer.from(String(x.dados || ''), 'base64'));
+    return f;
+  });
+}
+const nomesAnexos = (anexos) => (anexos || []).map((x) => ({ nome: x.nome, tipo: x.tipo, tam: x.tam }));
+function comAnexos(texto, caminhos) {
+  if (!caminhos.length) return texto;
+  return (texto || 'Veja os anexos.') + '\n\n[Anexos que mandei pelo celular, já salvos neste PC (abra com a ferramenta Read):\n' + caminhos.map((c) => '- ' + c).join('\n') + '\n]';
+}
+
 async function enviarAudio(cmd) {
   const d = cmd.dados;
   const sid = d.sid || null;
@@ -223,8 +248,11 @@ async function enviarAudio(cmd) {
   const pedido = { sid, cwd: d.cwd || null, texto, voz: true, dur: d.dur || null };
   if (!texto) return resultado(cmd.id, 'erro', { erro: 'Não entendi nada no áudio. Tente de novo, mais perto do microfone.', sid, pedido });
   // fala em coisa sensivel: nao roda, o celular confirma e manda de novo como texto
-  if (SENSIVEL.test(texto)) return resultado(cmd.id, 'ok', { confirmar: true, transcricao: texto, palavra: texto.match(SENSIVEL)[0], sid, pedido });
-  enviar({ id: cmd.id, dados: { sid, cwd: d.cwd, texto }, pedido });
+  if (SENSIVEL.test(texto)) {
+    if (d.anexos && d.anexos.length) { try { pedido.caminhos = salvarAnexos(cmd.id, d.anexos); pedido.anexos = nomesAnexos(d.anexos); } catch (e) { log('anexos', e.message); } }
+    return resultado(cmd.id, 'ok', { confirmar: true, transcricao: texto, palavra: texto.match(SENSIVEL)[0], sid, pedido });
+  }
+  enviar({ id: cmd.id, dados: { sid, cwd: d.cwd, texto, anexos: d.anexos }, pedido });
 }
 
 function enviar(cmd) {
@@ -233,6 +261,14 @@ function enviar(cmd) {
   const exe = acharClaude();
   if (!exe) return resultado(cmd.id, 'erro', { erro: 'Não achei o Claude Code da extensão do VS Code neste PC.' });
   if (sid && [...jobs.values()].some((j) => j.sid === sid && !j.final)) return resultado(cmd.id, 'erro', { erro: 'Já tem uma mensagem rodando nessa conversa. Espere terminar ou pare ela.' });
+  let caminhos = Array.isArray(cmd.dados.caminhos) ? cmd.dados.caminhos.filter((c) => typeof c === 'string' && fs.existsSync(c)) : [];
+  const anexos = Array.isArray(cmd.dados.anexos) ? cmd.dados.anexos : [];
+  if (anexos.length) {
+    try { caminhos = caminhos.concat(salvarAnexos(cmd.id, anexos)); } catch (e) { return resultado(cmd.id, 'erro', { erro: 'Não consegui salvar os anexos no PC: ' + e.message, sid }); }
+    log('anexos', cmd.id, anexos.length);
+  }
+  if (anexos.length || caminhos.length) cmd.pedido = { ...(cmd.pedido || { sid, cwd: cmd.dados.cwd || null, texto: texto || '' }), anexos: nomesAnexos(anexos.length ? anexos : cmd.dados.anexos), caminhos };
+  const prompt = comAnexos(texto, caminhos);
   let cwd = cmd.dados.cwd;
   if (sid && sidArquivo.has(sid)) { try { cwd = metaConversa(sidArquivo.get(sid), fs.statSync(sidArquivo.get(sid))).cwd || cwd; } catch { /* segue */ } }
   if (!cwd || !fs.existsSync(cwd)) cwd = PASTA_PADRAO;
@@ -275,7 +311,7 @@ function enviar(cmd) {
     ultimaLista = 0; // atualiza a lista de conversas
     setTimeout(() => jobs.delete(cmd.id), 10 * 60e3);
   });
-  proc.stdin.end(texto);
+  proc.stdin.end(prompt);
   progresso();
 }
 

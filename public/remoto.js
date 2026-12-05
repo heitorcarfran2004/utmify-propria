@@ -16,6 +16,9 @@ Object.assign(I, {
   search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   tool: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>',
   swipe: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><path d="M8 11h6M11 8v6"/>',
+  clip: '<path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>',
+  arq: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+  xis: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 01-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/>',
   alerta: '<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   ext: '<path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
@@ -25,7 +28,7 @@ Object.assign(PAGES, {
   remoto: { title: 'Acesso Remoto', icon: 'monitor', render: pageRemoto },
 });
 
-const RM = { d: null, sid: '', view: 'conversas', filtro: 'todas', busca: '', dados: null, skew: 0, chaveChat: '', chaveLista: '', telaAt: '', modo: 'esq', zoom: 1, ultimoXY: null, gen: 0, novaPendente: null, grav: null, descartados: new Set() };
+const RM = { d: null, sid: '', view: 'conversas', filtro: 'todas', busca: '', dados: null, skew: 0, chaveChat: '', chaveLista: '', telaAt: '', modo: 'esq', zoom: 1, ultimoXY: null, gen: 0, novaPendente: null, grav: null, descartados: new Set(), anexos: [] };
 const SENSIVEL = /\b(compr|pag[aou]|pagamento|public|apag|delet|exclu|remov|sub(ir|a|indo)\b|ativ|transfer|saque|sacar|reembols|deploy|push)/i;
 
 const rmAgo = (iso) => {
@@ -191,7 +194,7 @@ function rmChat() {
   const meus = (d.envios || []).filter((e) => (RM.sid && (e.pedido.sid === RM.sid || e.resultado?.sid === RM.sid)) || e.id === RM.novaPendente);
   // envio que ainda nao apareceu no texto da conversa (rodando, ou terminou depois da ultima leitura)
   const pendentes = meus.filter((e) => !RM.descartados.has(e.id)).filter((e) => e.resultado?.confirmar || e.status === 'rodando' || e.status === 'novo' || (tr && e.atualizado > tr.mtime) || (!tr && e.status !== 'ok') || (e.status === 'erro' && Date.now() - Date.parse(e.atualizado) < 10 * 60e3)).reverse();
-  const chave = JSON.stringify([RM.sid, tr?.chave, pendentes.map((e) => [e.id, e.status, e.resultado?.linhas?.length, !!e.resultado?.final, e.resultado?.fase, e.pedido.texto]), conv?.status, d.aparelho.online, !!RM.grav]);
+  const chave = JSON.stringify([RM.sid, tr?.chave, pendentes.map((e) => [e.id, e.status, e.resultado?.linhas?.length, !!e.resultado?.final, e.resultado?.fase, e.pedido.texto]), conv?.status, d.aparelho.online, !!RM.grav, RM.anexos.map((x) => x.id).join()]);
   if (chave === RM.chaveChat) return;
   const msgsEl = $('.rm-msgs', el);
   const noFim = !msgsEl || msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
@@ -206,10 +209,12 @@ function rmChat() {
     const r = e.resultado || {};
     const rodando = e.status === 'rodando' || e.status === 'novo';
     const txt = e.pedido.texto || r.transcricao || '';
-    const bolha = e.pedido.voz
+    const bolha = !e.pedido.voz && !txt ? '' : e.pedido.voz
       ? `<div class="rm-bolha rm-voz"><span class="rm-voz-cab">${icon('mic')} Áudio${e.pedido.dur ? ' · ' + rmDur(e.pedido.dur) : ''}</span>${txt ? `<span class="rm-voz-txt">${esc(txt).replace(/\n/g, '<br>')}</span>` : ''}</div>`
       : `<div class="rm-bolha">${esc(txt).replace(/\n/g, '<br>')}</div>`;
-    return `<div class="rm-msg eu">${bolha}<span class="rm-hora">do celular · ${rmAgo(e.criado)}</span></div>
+    const nomes = (e.pedido.anexos && e.pedido.anexos.length ? e.pedido.anexos.map((x) => x.nome) : (e.pedido.caminhos || []).map((c) => c.split(/[\\/]/).pop()));
+    const clips = nomes.length ? `<div class="rm-anx-env">${nomes.map((n) => `<span>${icon('clip')} ${esc(n)}</span>`).join('')}</div>` : '';
+    return `<div class="rm-msg eu">${bolha}${clips}<span class="rm-hora">do celular · ${rmAgo(e.criado)}</span></div>
       ${(r.linhas || []).map(linha).join('')}
       ${rodando ? `<div class="rm-rodando"><div class="spin sm"></div> ${e.status === 'novo' ? 'Esperando o PC pegar a mensagem…' : r.fase === 'transcrevendo' ? 'Transcrevendo o áudio no PC…' : 'O Claude está trabalhando no PC…'} <button class="btn ghost sm" data-parar="${e.id}">${icon('stop')} Parar</button></div>` : ''}
       ${r.confirmar ? `<div class="rm-confirma"><span>${icon('alerta')} O áudio fala em <b>${esc(r.palavra || '')}…</b> (compra, pagamento, publicação, apagar ou subir algo). Mandar para o Claude?</span><div class="rm-confirma-bt"><button class="btn ghost sm" data-conf-nao="${e.id}">Descartar</button><button class="btn rm-red sm" data-conf-sim="${e.id}">Enviar</button></div></div>` : ''}
@@ -227,11 +232,14 @@ function rmChat() {
       ${tr ? (tr.msgs.length ? tr.msgs.map(linha).join('') : '<div class="pd-vazio">Conversa vazia.</div>') : RM.novaPendente ? '' : `<div class="rm-carregando"><div class="spin"></div><span>${d.aparelho.online ? 'Buscando a conversa no PC…' : 'O PC está offline.'}</span></div>`}
       ${pendentes.map(blocoEnvio).join('')}
     </div>
+    ${RM.anexos.length ? `<div class="rm-anx">${RM.anexos.map((x) => `<div class="rm-anx-it" title="${esc(x.nome)}">${x.url ? `<img src="${x.url}" alt="">` : `<span class="rm-anx-ico">${icon('arq')}</span>`}<span class="rm-anx-nome">${esc(x.nome)}<small>${rmTam(x.tam)}</small></span><button type="button" class="rm-anx-x" data-tira="${x.id}" title="Tirar">${icon('xis')}</button></div>`).join('')}</div>` : ''}
     <form class="rm-envio ${RM.grav ? 'gravando' : ''}" id="rmEnvio">
       ${RM.grav
         ? `<button type="button" class="btn ghost" id="rmGravX" title="Descartar o áudio">${icon('trash')}</button>
            <div class="rm-grav"><span class="rm-grav-pt"></span><b id="rmGravT">${rmDur((Date.now() - RM.grav.inicio) / 1000)}</b><span class="dim">Gravando…</span></div>`
-        : `<textarea class="input" id="rmTexto" rows="1" placeholder="${ocupado ? 'Espere o Claude terminar…' : 'Mensagem ou áudio para o Claude…'}"></textarea>
+        : `<button type="button" class="btn ghost rm-clip" id="rmClip" ${ocupado ? 'disabled' : ''} title="Anexar foto ou arquivo">${icon('clip')}</button>
+           <input type="file" id="rmArq" multiple hidden>
+           <textarea class="input" id="rmTexto" rows="1" placeholder="${ocupado ? 'Espere o Claude terminar…' : 'Mensagem ou áudio para o Claude…'}"></textarea>
            <button type="button" class="btn ghost rm-mic" id="rmMic" ${ocupado ? 'disabled' : ''} title="Gravar áudio">${icon('mic')}</button>`}
       <button class="btn rm-red" id="rmEnviar" ${ocupado && !RM.grav ? 'disabled' : ''} title="Enviar">${icon('send')}</button>
     </form>`;
@@ -239,21 +247,26 @@ function rmChat() {
   if (ta) {
     ta.value = rascunho;
     // com texto mostra o enviar; vazio mostra o microfone (igual ao WhatsApp)
-    const ajusta = () => { ta.style.height = 'auto'; ta.style.height = Math.min(180, ta.scrollHeight) + 'px'; $('#rmEnvio').classList.toggle('com-texto', !!ta.value.trim()); };
+    const ajusta = () => { ta.style.height = 'auto'; ta.style.height = Math.min(180, ta.scrollHeight) + 'px'; $('#rmEnvio').classList.toggle('com-texto', !!ta.value.trim() || RM.anexos.length > 0); };
     ta.oninput = ajusta; ajusta();
     if (foco) ta.focus();
     ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); $('#rmEnvio').requestSubmit(); } };
     $('#rmMic').onclick = () => { if (!ocupado) rmGravar(conv); };
+    $('#rmClip').onclick = () => $('#rmArq').click();
+    $('#rmArq').onchange = (e) => { rmAnexa([...e.target.files]); e.target.value = ''; };
+    // print colado (Ctrl+V) no computador tambem vira anexo
+    ta.onpaste = (e) => { const fs2 = [...(e.clipboardData?.files || [])]; if (fs2.length) { e.preventDefault(); rmAnexa(fs2); } };
   } else {
     $('#rmGravX').onclick = () => rmGravParar(false);
   }
   $('#rmEnvio').onsubmit = (e) => { e.preventDefault(); if (RM.grav) rmGravParar(true); else if (!ocupado) rmEnviar(ta.value, conv); };
+  $$('[data-tira]', el).forEach((b) => (b.onclick = () => { const i = RM.anexos.findIndex((x) => x.id === Number(b.dataset.tira)); if (i >= 0) { if (RM.anexos[i].url) URL.revokeObjectURL(RM.anexos[i].url); RM.anexos.splice(i, 1); } RM.chaveChat = ''; rmChat(); }));
   $$('[data-conf-nao]', el).forEach((b) => (b.onclick = () => { RM.descartados.add(Number(b.dataset.confNao)); RM.chaveChat = ''; rmChat(); }));
   $$('[data-conf-sim]', el).forEach((b) => (b.onclick = async () => {
     const e = (d.envios || []).find((x) => x.id === Number(b.dataset.confSim));
     if (!e) return;
     RM.descartados.add(e.id);
-    await rmEnviar(e.pedido.texto || e.resultado?.transcricao, conv, null, true);
+    await rmEnviar(e.pedido.texto || e.resultado?.transcricao, conv, null, true, e.resultado?.pedido?.caminhos || e.pedido.caminhos);
   }));
   $('#rmVoltar').onclick = () => { RM.sid = ''; RM.novaPendente = null; rmUrl(); $('#rmConv').classList.remove('com-chat'); RM.chaveLista = ''; rmLista(); rmChat(); };
   $$('[data-parar]', el).forEach((b) => (b.onclick = async () => { b.disabled = true; try { await api('/api/remoto/comando', { body: { d: RM.d, tipo: 'parar', dados: { id: Number(b.dataset.parar) } } }); toast('Pedido para parar enviado.', 'ok'); } catch (er) { toast(er.message, 'err'); } }));
@@ -270,17 +283,19 @@ function rmConfirma(titulo, html, okTxt) {
   });
 }
 
-async function rmEnviar(texto, conv, cwd, jaConfirmado) {
+async function rmEnviar(texto, conv, cwd, jaConfirmado, caminhos) {
   texto = String(texto || '').trim();
-  if (!texto) return;
+  const anexos = cwd || caminhos ? [] : RM.anexos; // "Nova conversa" (com pasta) e a confirmacao do audio nao levam os anexos da caixa
+  if (!texto && !anexos.length) return;
   if (!jaConfirmado && SENSIVEL.test(texto) && !(await rmConfirma('Confirmar ação sensível', `<p>A mensagem fala em <b>${esc(texto.match(SENSIVEL)[0])}…</b> (compra, pagamento, publicação, apagar ou subir algo). Enviar mesmo assim?</p><blockquote class="rm-cit">${esc(texto.slice(0, 400))}</blockquote>`, 'Enviar'))) return;
   if (conv?.status === 'trabalhando' && !(await rmConfirma('Essa conversa está trabalhando no PC', '<p>O Claude está mexendo nessa conversa no computador agora. Se mandar, a mensagem roda em paralelo, numa cópia sem tela. Mandar mesmo assim?</p>', 'Mandar'))) return;
   const btn = $('#rmEnviar');
   if (btn) btn.disabled = true;
   try {
-    const r = await api('/api/remoto/comando', { body: { d: RM.d, tipo: 'enviar', dados: { sid: conv ? RM.sid : null, cwd: cwd || conv?.cwd || null, texto } } });
+    const r = await api('/api/remoto/comando', { body: { d: RM.d, tipo: 'enviar', dados: { sid: conv ? RM.sid : null, cwd: cwd || conv?.cwd || null, texto, anexos: anexos.map(({ nome, tipo, dados }) => ({ nome, tipo, dados })), caminhos: caminhos || undefined } } });
     if (!conv) { RM.sid = ''; RM.novaPendente = r.id; }
     if ($('#rmTexto')) $('#rmTexto').value = '';
+    if (anexos.length) rmLimpaAnexos();
     RM.chaveChat = '';
     await rmCarrega();
     rmChat();
@@ -337,13 +352,51 @@ async function rmEnviarAudio(blob, dur, g) {
   if (conv?.status === 'trabalhando' && !(await rmConfirma('Essa conversa está trabalhando no PC', '<p>O Claude está mexendo nessa conversa no computador agora. Se mandar, a mensagem roda em paralelo, numa cópia sem tela. Mandar mesmo assim?</p>', 'Mandar'))) return;
   try {
     const b64 = await new Promise((ok, err) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => err(new Error('Não consegui ler o áudio.')); fr.readAsDataURL(blob); });
-    const r = await api('/api/remoto/comando', { body: { d: RM.d, tipo: 'enviar', dados: { sid: g.sid || null, cwd: conv?.cwd || null, audio: b64, mime: g.mime, dur: Math.round(dur) } } });
+    const r = await api('/api/remoto/comando', { body: { d: RM.d, tipo: 'enviar', dados: { sid: g.sid || null, cwd: conv?.cwd || null, audio: b64, mime: g.mime, dur: Math.round(dur), anexos: RM.anexos.map(({ nome, tipo, dados }) => ({ nome, tipo, dados })) } } });
     if (!g.sid) RM.novaPendente = r.id;
+    rmLimpaAnexos();
     RM.chaveChat = '';
     await rmCarrega();
     rmChat();
   } catch (e) { toast(e.message, 'err'); }
 }
+
+/* ---------- anexos ----------
+   Fotos, prints, PDFs etc. vao junto com a mensagem; o PC salva em Downloads\Anexos do celular e o Claude abre pelo caminho.
+   Foto grande e reduzida aqui (lado maior 2000 px, JPEG) para caber no limite de uns 2,7 MB por mensagem. */
+const RM_LIMITE = 2.7e6;
+const rmTam = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB');
+const rmLeB64 = (blob) => new Promise((ok, err) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => err(new Error('Não consegui ler o arquivo.')); fr.readAsDataURL(blob); });
+async function rmReduzFoto(f) {
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type) || f.size < 700e3) return f;
+  try {
+    const img = await createImageBitmap(f);
+    const k = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85));
+    if (!b || b.size >= f.size) return f;
+    return new File([b], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { return f; }
+}
+async function rmAnexa(files) {
+  for (let f of files) {
+    if (RM.anexos.length >= 10) { toast('No máximo 10 anexos por mensagem.', 'err'); break; }
+    f = await rmReduzFoto(f);
+    const total = RM.anexos.reduce((s, x) => s + x.tam, 0);
+    if (total + f.size > RM_LIMITE) { toast(`"${f.name}" não cabe: o limite é uns 2,7 MB por mensagem.`, 'err'); continue; }
+    try {
+      const dados = await rmLeB64(f);
+      const nome = f.name || ('print-' + new Date().toISOString().slice(11, 19).replace(/:/g, '') + '.png');
+      RM.anexos.push({ id: Date.now() + Math.random(), nome, tipo: f.type || '', tam: f.size, dados, url: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' });
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  RM.chaveChat = '';
+  rmChat();
+  $('#rmTexto')?.focus();
+}
+function rmLimpaAnexos() { RM.anexos.forEach((x) => x.url && URL.revokeObjectURL(x.url)); RM.anexos = []; }
 
 function rmNovaConversa() {
   const cs = RM.dados.aparelho.conversas || [];
