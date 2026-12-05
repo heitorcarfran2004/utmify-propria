@@ -139,7 +139,19 @@ function rsConfirma(acao, dash) {
       let r;
       try { r = await api('/api/reset/executar', { body: { acao, escopo, contas } }); } catch (e) { ok.textContent = `${verbo} ${n}`; throw e; }
       if (r.erros.length) {
-        modal(`${r.ok} de ${r.total} ${acao === 'pausar' ? 'desativadas' : 'reativadas'}`, `<p>Estas não foram:</p><div class="rs-conf-lista">${r.erros.map((e) => `<div class="rs-conf-lin"><span class="rs-nome">${esc(e.conta)} · ${esc(alvo.flatMap((ct) => ct.campanhas).find((x) => x.id === e.id)?.nome || e.id)}</span><span class="neg">${esc(e.erro)}</span></div>`).join('')}</div>`, { hideOk: true, wide: true });
+        // agrupa por conta; o erro de conta travada (pagamento pendente, restrita) vira uma frase clara
+        const nomes = new Map(alvo.flatMap((ct) => ct.campanhas).map((x) => [x.id, x.nome]));
+        const grupos = new Map();
+        for (const e of r.erros) {
+          const msg = /status da conta|account status|not eligible|qualificado para opera/i.test(e.erro)
+            ? 'A conta está com pagamento pendente ou restrita, e o Meta não deixa editar nada nela. Enquanto estiver assim, ela também não veicula.' : e.erro;
+          const k = e.conta + '|' + msg;
+          if (!grupos.has(k)) grupos.set(k, { conta: e.conta, msg, camps: [] });
+          grupos.get(k).camps.push(nomes.get(e.id) || e.id);
+        }
+        modal(`${r.ok} de ${r.total} ${acao === 'pausar' ? 'desativadas' : 'reativadas'}`, `<p>Estas não foram:</p><div class="rs-conf-lista">${[...grupos.values()].map((g) => `
+          <div class="rs-err"><div><b>${esc(g.conta)}</b> <span class="dim">· ${g.camps.length} campanha${g.camps.length === 1 ? '' : 's'}</span></div>
+          <div class="neg">${esc(g.msg)}</div><div class="dim rs-err-c">${g.camps.map(esc).join('<br>')}</div></div>`).join('')}</div>`, { hideOk: true, wide: true });
       } else toast(`${r.ok} campanha${r.ok === 1 ? '' : 's'} ${acao === 'pausar' ? 'desativada' : 'reativada'}${r.ok === 1 ? '' : 's'}.`, 'ok');
       route();
     },

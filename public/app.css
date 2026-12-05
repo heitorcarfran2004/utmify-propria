@@ -842,3 +842,6 @@ select.sel-oculto { display: none !important; }
   .rs-conf-lin .dim { width: 100%; padding-left: 24px; }
 }
 .input.sm { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.rs-err { padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.rs-err:first-child { border-top: 0; }
+.rs-err-c { font-size: 12px; }
