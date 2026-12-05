@@ -12,6 +12,7 @@ Object.assign(I, {
   list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
   left: '<polyline points="15 18 9 12 15 6"/>',
   right: '<polyline points="9 18 15 12 9 6"/>',
+  fechar: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
 });
 
 Object.assign(PAGES, {
@@ -142,9 +143,33 @@ function pdTarefa(t) {
     <span class="pd-titulo">${esc(t.title)}</span>
     ${+t.minutes ? `<span class="pd-tempo">${pdHM(t.minutes * 60)}</span>` : ''}
     ${feita ? '' : `<button class="btn ghost sm" data-acao="focar" title="Focar nesta tarefa agora">${icon('play')}</button>`}
-    <button class="btn ghost sm" data-acao="amanha" title="Passar para o dia seguinte">${icon('right')}</button>
+    <button class="btn ghost sm" data-acao="editar" title="Editar">${icon('pen')}</button>
+    <button class="btn ghost sm" data-acao="amanha" title="Passar para amanhã">${icon('right')}</button>
     <button class="btn ghost sm pd-del" data-acao="apagar" title="Apagar">${icon('trash')}</button>
   </div>`;
+}
+
+// troca a linha da tarefa por campos de texto e minutos; Enter salva, Esc cancela
+function pdEditaTarefa(linha, t, tenta, volta) {
+  if (!linha || linha.classList.contains('editando')) return;
+  linha.classList.add('editando');
+  linha.innerHTML = `<input class="input sm pd-ed-tit" maxlength="200" value="${esc(t.title)}">
+    <input class="input sm pd-ed-min" type="number" min="0" max="1440" placeholder="min" value="${+t.minutes || ''}">
+    <button class="btn sm pd-red" data-ed="ok" title="Salvar">${icon('check')}</button>
+    <button class="btn ghost sm" data-ed="cancela" title="Cancelar">${icon('fechar')}</button>`;
+  const tit = $('.pd-ed-tit', linha), min = $('.pd-ed-min', linha);
+  const salva = () => {
+    const title = tit.value.trim();
+    if (!title) return tit.focus();
+    tenta(() => api('/api/prod/tarefas/' + t.id, { method: 'PUT', body: { title, minutes: min.value || 0 } }))();
+  };
+  $('[data-ed=ok]', linha).onclick = salva;
+  $('[data-ed=cancela]', linha).onclick = volta;
+  [tit, min].forEach((el) => el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); salva(); }
+    if (e.key === 'Escape') volta();
+  }));
+  tit.focus(); tit.select();
 }
 
 function pdEventos(lista, comData) {
@@ -215,7 +240,11 @@ function pdLiga(c, d) {
     const acao = b.dataset.acao;
     if (acao === 'feita') tenta(() => api('/api/prod/tarefas/' + id, { method: 'PUT', body: { done: !+t.done } }))();
     if (acao === 'apagar') tenta(() => api('/api/prod/tarefas/' + id, { method: 'DELETE' }))();
-    if (acao === 'amanha') tenta(() => api('/api/prod/tarefas/' + id, { method: 'PUT', body: { date: pdSoma(d.date, 1) } }))();
+    if (acao === 'amanha') {
+      const dia = pdSoma(d.date, 1);
+      tenta(async () => { await api('/api/prod/tarefas/' + id, { method: 'PUT', body: { date: dia } }); toast('Tarefa passada para ' + pdCurta(dia) + '.'); })();
+    }
+    if (acao === 'editar') pdEditaTarefa(b.closest('.pd-tarefa'), t, tenta, () => pdRender(c, d));
     if (acao === 'focar') tenta(async () => {
       if (d.foco.running_since) await api('/api/prod/foco', { body: { date: d.date, acao: 'pausar' } });
       await api('/api/prod/foco', { body: { date: d.date, acao: 'iniciar', label: t.title } });

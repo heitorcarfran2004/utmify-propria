@@ -845,3 +845,7 @@ select.sel-oculto { display: none !important; }
 .rs-err { padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .rs-err:first-child { border-top: 0; }
 .rs-err-c { font-size: 12px; }
+.pd-tarefa.editando { gap: 6px; }
+.pd-tarefa.editando .pd-ed-tit { flex: 1; min-width: 0; }
+.pd-tarefa.editando .pd-ed-min { width: 70px; }
+.pd-tarefa.editando .btn.ghost { opacity: 1; }
