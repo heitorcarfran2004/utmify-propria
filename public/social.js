@@ -25,7 +25,7 @@ Object.assign(PAGES, {
 });
 
 const SM_STATUS = {
-  ideia: ['Ideia', 'sm-st-ideia'], agendado: ['Agendado', 'sm-st-ag'], segurado: ['Segurado', 'sm-st-seg'], preparando: ['Processando', 'sm-st-prep'],
+  ideia: ['Ideia', 'sm-st-ideia'], aprovacao: ['Aguardando sua aprovação', 'sm-st-aprov'], reprovado: ['Reprovado', 'sm-st-erro'], agendado: ['Agendado', 'sm-st-ag'], segurado: ['Segurado', 'sm-st-seg'], preparando: ['Processando', 'sm-st-prep'],
   publicado: ['Publicado', 'sm-st-pub'], erro: ['Erro', 'sm-st-erro'], perdido: ['Passou do horário', 'sm-st-erro'], cancelado: ['Cancelado', 'sm-st-canc'],
 };
 const SM_TIPO = { reel: 'Reel', carrossel: 'Carrossel', imagem: 'Imagem', video: 'Vídeo' };
@@ -89,6 +89,7 @@ async function pageSocial(c) {
   c.innerHTML = `<div class="cf-head"><div><h2>Social Media</h2><p>Os Instagrams que o Marketeiro toca: todo dia ele modela um viral do nicho e posta um <b>Reel às 11h</b> e um <b>carrossel às 19h</b> em cada perfil. Clique num perfil para ver o relatório completo.</p></div>
     <div class="row"><button class="btn" data-smtoken>${icon('lapis')} Trocar token</button><button class="btn" id="smSync">${icon('sync')} Atualizar agora</button></div></div>
   ${smAvisoToken(d.token)}
+  ${smBannerAprov(d.contas)}
   <div class="sm-resumo section">
     <div><span>Seguidores somados</span><b>${smK(total)}</b></div>
     <div><span>Novos nos últimos 7 dias</span>${smSinal(g7)}</div>
@@ -104,10 +105,19 @@ async function pageSocial(c) {
   };
 }
 
+function smBannerAprov(contas) {
+  const cs = contas.filter((x) => x.aprovar);
+  const n = cs.reduce((t, x) => t + x.aprovar, 0);
+  if (!n) return '';
+  return `<div class="card section sm-aprov-banner"><div><b>${n} post${n > 1 ? 's' : ''} esperando a sua aprovação</b><span>Só vai para o Instagram o que você aprovar. Abra o perfil, veja a prévia e clique em <b>Aprovar</b> ou <b>Reprovar</b>.</span></div>
+    <div class="row">${cs.map((x) => `<a class="btn sm primary" href="#/social?ig=${esc(x.ig_id)}">@${esc(x.username || x.ig_id)} · ${x.aprovar}</a>`).join('')}</div></div>`;
+}
+
 function smCard(x) {
   const p = x.proximos[0];
   return `<a class="card sm-card" href="#/social?ig=${esc(x.ig_id)}" style="--c:${smCor(x)}">
     <div class="sm-card-top">${smAvatar(x)}<div style="min-width:0;flex:1"><b class="ell">@${esc(x.username || x.ig_id)}</b><span class="dim ell">${esc(x.nicho || x.nome || '')}</span></div>
+      ${x.aprovar ? `<span class="pill sm-pill-aprov" title="Posts esperando a sua aprovação">${x.aprovar} p/ aprovar</span>` : ''}
       ${x.problemas ? `<span class="pill warn" title="Posts com erro ou que passaram do horário">${x.problemas} alerta</span>` : ''}</div>
     <div class="sm-card-num"><div><b>${smK(x.seguidores)}</b><span>seguidores</span></div><div>${smSinal(x.ganho_7d)}<span>7 dias</span></div><div>${smSinal(x.ganho_30d)}<span>30 dias</span></div></div>
     ${smSpark(x.serie, smCor(x))}
@@ -123,7 +133,7 @@ async function pageSocialConta(c, ig) {
   const k = d.conta;
   $('#pageTitle').textContent = '@' + (k.username || 'Instagram');
   const cor = smCor(k);
-  const fila = d.fila.filter((f) => ['agendado', 'preparando', 'segurado', 'erro', 'perdido'].includes(f.status)).sort((a, b) => String(a.agendado_para).localeCompare(String(b.agendado_para)));
+  const fila = d.fila.filter((f) => ['aprovacao', 'agendado', 'preparando', 'segurado', 'erro', 'perdido'].includes(f.status)).sort((a, b) => String(a.agendado_para).localeCompare(String(b.agendado_para)));
   const ideias = d.fila.filter((f) => f.status === 'ideia');
   const feitos = d.fila.filter((f) => f.status === 'publicado').slice(0, 6);
   const ms = d.midias;
@@ -147,6 +157,7 @@ async function pageSocialConta(c, ig) {
   </div>
   <div class="card section"><h3>Seguidores <span class="sub">${d.serie.length ? 'desde ' + new Date(d.serie[0].date + 'T12:00').toLocaleDateString('pt-BR') : ''}</span></h3>${smGrafico(d.serie, cor)}</div>
 
+  ${fila.some((f) => f.status === 'aprovacao') ? `<div class="card section sm-aprov-banner"><div><b>${fila.filter((f) => f.status === 'aprovacao').length} post(s) esperando a sua aprovação</b><span>Veja a prévia abaixo. <b>Aprovar</b> = sai no horário marcado (ou na hora, se o horário já passou). <b>Reprovar</b> = não sai, e o Marketeiro lê o motivo para acertar nos próximos.</span></div></div>` : ''}
   <div class="sm-sec section"><h3>${icon('send')} Próximos posts <span class="sub">${fila.length ? fila.length + ' na fila · Reel às 11h, carrossel às 19h' : ''}</span></h3>
     ${fila.length ? `<div class="sm-fila">${fila.map((f) => smPost(f, k)).join('')}</div>` : '<div class="card empty">Nada agendado. O Marketeiro prepara os posts do dia seguinte na rotina diária.</div>'}</div>
 
@@ -196,10 +207,12 @@ function smPreview(f, k) {
 function smPost(f, k) {
   const [rot, cls] = SM_STATUS[f.status] || [f.status, ''];
   const acoes = [];
+  if (f.status === 'aprovacao') acoes.push(`<button class="btn sm primary" data-ac="aprovar" data-id="${f.id}">${icon('check')} Aprovar</button>`, `<button class="btn sm danger" data-ac="reprovar" data-id="${f.id}">${icon('xis')} Reprovar</button>`);
   if (['agendado', 'preparando'].includes(f.status)) acoes.push(`<button class="btn sm" data-ac="segurar" data-id="${f.id}">${icon('pausa')} Segurar</button>`);
   if (f.status === 'segurado') acoes.push(`<button class="btn sm" data-ac="liberar" data-id="${f.id}">${icon('play')} Liberar</button>`);
   if (['agendado', 'segurado', 'perdido', 'erro'].includes(f.status)) acoes.push(`<button class="btn sm" data-ac="agora" data-id="${f.id}">${icon('send')} Postar agora</button>`);
-  acoes.push(`<button class="btn sm" data-ac="editar" data-id="${f.id}">${icon('lapis')} Legenda</button>`, `<button class="btn sm danger" data-ac="cancelar" data-id="${f.id}">${icon('xis')}</button>`);
+  acoes.push(`<button class="btn sm" data-ac="editar" data-id="${f.id}">${icon('lapis')} Legenda</button>`);
+  if (f.status !== 'aprovacao') acoes.push(`<button class="btn sm danger" data-ac="cancelar" data-id="${f.id}" title="Cancelar">${icon('xis')}</button>`);
   return `<div class="card sm-post" data-post="${f.id}">
     <div class="sm-post-cab">${smAvatar(k, 28)}<b>@${esc(k.username || '')}</b><span class="sm-st ${cls}">${rot}</span></div>
     ${smPreview(f, k)}
@@ -248,9 +261,16 @@ function smLigaFila(c, fila) {
         },
       });
     }
+    if (ac === 'reprovar') {
+      return modal('Reprovar este post', `<p class="dim">O post não vai para o Instagram. Se quiser, diga o motivo: o Marketeiro lê antes de preparar os próximos.</p>
+        <textarea class="input" id="smMotivo" rows="5" style="width:100%" placeholder="Ex.: capa fraca, texto grande demais, não combina com o perfil..."></textarea>`, {
+        okText: 'Reprovar',
+        onOk: async (bg) => { await api('/api/social/fila/' + id, { method: 'PUT', body: { acao: 'reprovar', motivo: $('#smMotivo', bg).value } }); toast('Post reprovado', 'ok'); route(); },
+      });
+    }
     const pergunta = { cancelar: 'Cancelar este post? Ele sai da fila.', agora: 'Publicar este post agora? O cron publica na próxima rodada (até 15 min; vídeo pode levar mais).' }[ac];
     if (pergunta && !confirm(pergunta)) return;
     b.disabled = true;
-    try { await api('/api/social/fila/' + id, { method: 'PUT', body: { acao: ac } }); toast({ segurar: 'Post segurado: não sai até você liberar.', liberar: 'Post liberado.', agora: 'Vai sair na próxima rodada do cron.', cancelar: 'Post cancelado.' }[ac], 'ok'); route(); } catch (e) { toast(e.message, 'err'); b.disabled = false; }
+    try { await api('/api/social/fila/' + id, { method: 'PUT', body: { acao: ac } }); toast({ aprovar: f && f.agendado_para && Date.parse(f.agendado_para) > Date.now() ? 'Aprovado: sai no horário marcado.' : 'Aprovado: sai na próxima rodada do cron.', segurar: 'Post segurado: não sai até você liberar.', liberar: 'Post liberado.', agora: 'Vai sair na próxima rodada do cron.', cancelar: 'Post cancelado.' }[ac], 'ok'); route(); } catch (e) { toast(e.message, 'err'); b.disabled = false; }
   });
 }

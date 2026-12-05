@@ -943,3 +943,8 @@ select.sel-oculto { display: none !important; }
 .sm-diario { margin-bottom: 10px; }
 @media (max-width: 900px) { .sm-resumo { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 520px) { .sm-fila { grid-template-columns: 1fr; } .sm-posts { grid-template-columns: 1fr 1fr; } }
+.sm-st-aprov { background: rgba(168,85,247,.18); color: #d8b4fe; }
+.sm-pill-aprov { color: #d8b4fe; border-color: rgba(168,85,247,.5); background: rgba(168,85,247,.12); }
+.sm-aprov-banner { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-color: rgba(168,85,247,.5); background: linear-gradient(90deg, rgba(168,85,247,.14), transparent); }
+.sm-aprov-banner > div:first-child { display: flex; flex-direction: column; gap: 4px; }
+.sm-aprov-banner span { color: var(--muted, #9aa4b2); font-size: 13px; }
