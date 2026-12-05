@@ -6,6 +6,7 @@
      o texto da conversa aberta no celular e o andamento das mensagens; recebe os comandos novos.
    - Mensagem do celular: roda o Claude da extensao do VS Code em modo sem tela (-p) na mesma conversa (--resume).
    - Tela ao vivo: so enquanto alguem esta olhando, manda ~1 print por segundo e executa clique, rolagem e teclado.
+   - Audio do celular: transcreve aqui no PC com o Whisper (agente/transcrever.py) e manda o texto para o Claude.
    - Mantem o PC acordado (sem suspender por inatividade) enquanto estiver rodando, se o ajuste "Manter acordado" estiver ligado.
    Uso: node agente/acesso-remoto.cjs        (o agente/instalar.cjs poe para abrir sozinho com o Windows)
         node agente/acesso-remoto.cjs --sair (fecha o agente que estiver rodando) */
@@ -16,10 +17,10 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
-const VERSAO = '1.0';
+const VERSAO = '1.1';
 const URL_BASE = (process.env.TRACKER_URL || 'https://lowspytracker.vercel.app').replace(/\/+$/, '');
 const NOME = process.env.REMOTO_NOME || os.hostname();
-const PORTA_TRAVA = 47231; // uma copia so por PC
+const PORTA_TRAVA = Number(process.env.REMOTO_TRAVA) || 47231; // uma copia so por PC
 const PASTA = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'lowspy-agente');
 const LOG = path.join(PASTA, 'agente.log');
 const PROJETOS = path.join(os.homedir(), '.claude', 'projects');
@@ -198,7 +199,36 @@ function resultado(id, status, res) {
   resultados.push({ id, status, resultado: res });
 }
 
+// mesmas palavras que pedem confirmacao no celular (compra, pagamento, publicar, apagar, subir...)
+const SENSIVEL = /\b(compr|pag[aou]|pagamento|public|apag|delet|exclu|remov|sub(ir|a|indo)\b|ativ|transfer|saque|sacar|reembols|deploy|push)/i;
+
+async function enviarAudio(cmd) {
+  const d = cmd.dados;
+  const sid = d.sid || null;
+  if (sid && [...jobs.values()].some((j) => j.sid === sid && !j.final)) return resultado(cmd.id, 'erro', { erro: 'Já tem uma mensagem rodando nessa conversa. Espere terminar ou pare ela.' });
+  const inicio = new Date().toISOString();
+  resultado(cmd.id, 'rodando', { fase: 'transcrevendo', sid, inicio });
+  const ext = /mp4|m4a|aac/.test(d.mime || '') ? '.m4a' : /ogg/.test(d.mime || '') ? '.ogg' : '.webm';
+  const tmp = path.join(PASTA, 'audio-' + cmd.id + ext);
+  let texto = '';
+  try {
+    fs.writeFileSync(tmp, Buffer.from(String(d.audio || ''), 'base64'));
+    log('audio', cmd.id, Math.round(fs.statSync(tmp).size / 1024) + ' KB');
+    const t0 = Date.now();
+    texto = String(await transcrever(tmp) || '').trim();
+    log('transcrito', cmd.id, 'em', Math.round((Date.now() - t0) / 1000) + ' s');
+  } catch (e) {
+    return resultado(cmd.id, 'erro', { erro: 'Não consegui transcrever o áudio: ' + e.message, sid });
+  } finally { fs.rm(tmp, { force: true }, () => {}); }
+  const pedido = { sid, cwd: d.cwd || null, texto, voz: true, dur: d.dur || null };
+  if (!texto) return resultado(cmd.id, 'erro', { erro: 'Não entendi nada no áudio. Tente de novo, mais perto do microfone.', sid, pedido });
+  // fala em coisa sensivel: nao roda, o celular confirma e manda de novo como texto
+  if (SENSIVEL.test(texto)) return resultado(cmd.id, 'ok', { confirmar: true, transcricao: texto, palavra: texto.match(SENSIVEL)[0], sid, pedido });
+  enviar({ id: cmd.id, dados: { sid, cwd: d.cwd, texto }, pedido });
+}
+
 function enviar(cmd) {
+  if (cmd.dados.audio) return void enviarAudio(cmd).catch((e) => resultado(cmd.id, 'erro', { erro: e.message }));
   const { sid, texto } = cmd.dados;
   const exe = acharClaude();
   if (!exe) return resultado(cmd.id, 'erro', { erro: 'Não achei o Claude Code da extensão do VS Code neste PC.' });
@@ -214,7 +244,7 @@ function enviar(cmd) {
   const job = { proc, sid: sid || null, linhas: [], final: null, inicio: Date.now(), cwd };
   jobs.set(cmd.id, job);
   log('enviar', cmd.id, sid || '(nova)', cwd);
-  const progresso = () => resultado(cmd.id, job.final ? (job.final.ok ? 'ok' : 'erro') : 'rodando', { sid: job.sid, cwd, linhas: job.linhas.slice(-40), final: job.final, inicio: new Date(job.inicio).toISOString() });
+  const progresso = () => resultado(cmd.id, job.final ? (job.final.ok ? 'ok' : 'erro') : 'rodando', { sid: job.sid, cwd, linhas: job.linhas.slice(-40), final: job.final, inicio: new Date(job.inicio).toISOString(), ...(cmd.pedido ? { pedido: cmd.pedido, transcricao: texto } : {}) });
   let buf = '';
   proc.stdout.on('data', (d) => {
     buf += d;
@@ -257,6 +287,75 @@ function parar(cmd) {
   }
   resultado(cmd.id, 'ok', { ok: true });
 }
+
+/* ---------- transcricao (ajudante Python com Whisper) ---------- */
+// Fica aberto enquanto o celular esta com uma conversa aberta (o modelo ja carregado = resposta mais rapida)
+// e fecha sozinho depois de 10 min sem uso, para devolver a memoria.
+let whisper = null; // { proc, pronto: Promise, fila: [] }
+let whisperUso = 0;
+function acharPython() {
+  const cands = [process.env.REMOTO_WHISPER_PY, path.join(process.env.APPDATA || '', 'uv', 'tools', 'openai-whisper', 'Scripts', 'python.exe')];
+  return cands.find((p) => p && fs.existsSync(p)) || null;
+}
+function pastaFfmpeg() {
+  try { execFileSync('where', ['ffmpeg'], { stdio: 'ignore', windowsHide: true }); return null; } catch { /* nao esta no PATH */ }
+  const base = path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Packages');
+  try {
+    for (const p of fs.readdirSync(base).filter((n) => /ffmpeg/i.test(n))) {
+      for (const v of fs.readdirSync(path.join(base, p))) { const b = path.join(base, p, v, 'bin'); if (fs.existsSync(path.join(b, 'ffmpeg.exe'))) return b; }
+    }
+  } catch { /* sem winget */ }
+  return null;
+}
+function abrirWhisper() {
+  if (whisper) return whisper;
+  const py = acharPython();
+  if (!py) throw new Error('não achei o Whisper neste PC (uv tool install openai-whisper)');
+  const env = { ...process.env, PYTHONIOENCODING: 'utf-8' };
+  const ff = pastaFfmpeg();
+  if (ff) env.PATH = ff + ';' + (env.PATH || '');
+  const proc = spawn(py, [path.join(__dirname, 'transcrever.py')], { env, windowsHide: true });
+  const w = { proc, fila: [] };
+  let avisaPronto;
+  w.pronto = new Promise((ok, err) => { avisaPronto = { ok, err }; });
+  w.pronto.catch(() => {});
+  let buf = '', primeira = true;
+  proc.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      let o; try { o = JSON.parse(l); } catch { continue; }
+      if (primeira) { primeira = false; if (o.ok) { log('whisper pronto (' + o.modelo + ')'); avisaPronto.ok(); } else { log('whisper:', o.erro); avisaPronto.err(new Error(o.erro)); } continue; }
+      const f = w.fila.shift();
+      if (f) (o.ok ? f.ok(o.texto) : f.err(new Error(o.erro || 'falhou')));
+    }
+  });
+  proc.stderr.on('data', () => {}); // avisos do torch
+  proc.on('close', () => {
+    if (whisper === w) whisper = null;
+    avisaPronto.err(new Error('o Whisper fechou'));
+    while (w.fila.length) w.fila.shift().err(new Error('o Whisper fechou'));
+  });
+  proc.on('error', (e) => log('whisper:', e.message));
+  whisper = w;
+  whisperUso = Date.now();
+  log('abrindo o whisper');
+  return w;
+}
+async function transcrever(arquivo) {
+  const w = abrirWhisper();
+  whisperUso = Date.now();
+  await w.pronto;
+  return new Promise((ok, err) => {
+    const t = setTimeout(() => err(new Error('demorou demais')), 5 * 60e3);
+    w.fila.push({ ok: (v) => { clearTimeout(t); whisperUso = Date.now(); ok(v); }, err: (e) => { clearTimeout(t); err(e); } });
+    w.proc.stdin.write(JSON.stringify({ arquivo }) + '\n');
+  });
+}
+setInterval(() => {
+  if (whisper && !whisper.fila.length && Date.now() - whisperUso > 10 * 60e3) { log('fechando o whisper (sem uso)'); try { whisper.proc.kill(); } catch { /* ok */ } whisper = null; }
+}, 60e3).unref();
 
 /* ---------- tela (ajudante PowerShell) ---------- */
 let ajudante = null;
@@ -345,6 +444,7 @@ async function ping() {
   if (r.conversa !== ping.sidAberto) { ping.sidAberto = r.conversa; conversaEnviada = ''; }
   if (r.tela) telaAte = Date.now() + 6000;
   if (r.ativo) ativoAte = Date.now() + 8000;
+  if (r.conversa) { if (whisper) whisperUso = Date.now(); else if (acharPython()) { try { abrirWhisper(); } catch (e) { log('whisper:', e.message); } } }
   ajustes = { monitor: r.monitor || 0, qualidade: r.qualidade || 55, acordado: r.acordado !== false };
   aplicarAcordado().catch(() => {});
   for (const c of r.comandos || []) {
@@ -387,7 +487,7 @@ async function lacoTela() {
   }
 }
 
-function sair() { try { if (ajudante) ajudante.kill(); } catch { /* ok */ } process.exit(0); }
+function sair() { try { if (ajudante) ajudante.kill(); } catch { /* ok */ } try { if (whisper) whisper.proc.kill(); } catch { /* ok */ } process.exit(0); }
 
 (async () => {
   if (process.argv.includes('--sair')) { console.log((await pedirSaida()) ? 'Agente fechado.' : 'Nenhum agente rodando.'); return; }

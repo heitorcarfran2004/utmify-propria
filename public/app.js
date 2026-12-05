@@ -81,6 +81,7 @@ const I = {
   down: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.8 4H7.2a2 2 0 00-1.7 1.1z"/>',
   chev: '<polyline points="6 9 12 15 18 9"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4z"/>',
 };
 const icon = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${I[n]}</svg>`;
 
@@ -948,7 +949,7 @@ function campRow(r, level, sel) {
   const active = r.effective_status === 'ACTIVE';
   const statusLabel = { ACTIVE: 'Ativo', PAUSED: 'Pausado', CAMPAIGN_PAUSED: 'Campanha pausada', ADSET_PAUSED: 'Conjunto pausado', ARCHIVED: 'Arquivado', DELETED: 'Excluído', WITH_ISSUES: 'Com problemas', DISAPPROVED: 'Reprovado', PENDING_REVIEW: 'Em análise', IN_PROCESS: 'Processando' }[r.effective_status] || r.effective_status || '';
   const sub = level === 'adset' ? r.campaign_name : level === 'ad' ? r.adset_name : level === 'account' ? r.id : statusLabel;
-  const budget = r.daily_budget ? `<span class="budget" data-budget="${r.id}" data-value="${r.daily_budget}" data-moeda="${esc(r.currency || 'BRL')}" data-name="${esc(r.name)}">${moneyConta(r.daily_budget, r.currency, r.fx)}<span class="dim">/dia</span></span>`
+  const budget = r.daily_budget ? `<span class="budget" data-budget="${r.id}" data-value="${r.daily_budget}" data-moeda="${esc(r.currency || 'BRL')}" data-name="${esc(r.name)}">${moneyConta(r.daily_budget, r.currency, r.fx)}<span class="dim">/dia</span>${icon('pen', 'class="budget-pen"')}</span>`
     : r.lifetime_budget ? `${moneyConta(r.lifetime_budget, r.currency, r.fx)} <span class="dim">total</span>` : `<span class="dim">${level === 'adset' ? 'CBO' : level === 'campaign' ? 'ABO' : '—'}</span>`;
   return `<tr class="${sel.has(r.id) ? 'sel' : ''}">
     <td class="l sticky-col"><div class="row" style="gap:10px;flex-wrap:nowrap">

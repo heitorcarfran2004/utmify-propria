@@ -16,6 +16,8 @@ Object.assign(I, {
   search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   tool: '<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>',
   swipe: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><path d="M8 11h6M11 8v6"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 01-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/>',
+  alerta: '<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   ext: '<path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
 });
 
@@ -23,7 +25,7 @@ Object.assign(PAGES, {
   remoto: { title: 'Acesso Remoto', icon: 'monitor', render: pageRemoto },
 });
 
-const RM = { d: null, sid: '', view: 'conversas', filtro: 'todas', busca: '', dados: null, skew: 0, chaveChat: '', chaveLista: '', telaAt: '', modo: 'esq', zoom: 1, ultimoXY: null, gen: 0, novaPendente: null };
+const RM = { d: null, sid: '', view: 'conversas', filtro: 'todas', busca: '', dados: null, skew: 0, chaveChat: '', chaveLista: '', telaAt: '', modo: 'esq', zoom: 1, ultimoXY: null, gen: 0, novaPendente: null, grav: null, descartados: new Set() };
 const SENSIVEL = /\b(compr|pag[aou]|pagamento|public|apag|delet|exclu|remov|sub(ir|a|indo)\b|ativ|transfer|saque|sacar|reembols|deploy|push)/i;
 
 const rmAgo = (iso) => {
@@ -188,8 +190,8 @@ function rmChat() {
   const tr = d.conversa;
   const meus = (d.envios || []).filter((e) => (RM.sid && (e.pedido.sid === RM.sid || e.resultado?.sid === RM.sid)) || e.id === RM.novaPendente);
   // envio que ainda nao apareceu no texto da conversa (rodando, ou terminou depois da ultima leitura)
-  const pendentes = meus.filter((e) => e.status === 'rodando' || e.status === 'novo' || (tr && e.atualizado > tr.mtime) || (!tr && e.status !== 'ok') || (e.status === 'erro' && Date.now() - Date.parse(e.atualizado) < 10 * 60e3)).reverse();
-  const chave = JSON.stringify([RM.sid, tr?.chave, pendentes.map((e) => [e.id, e.status, e.resultado?.linhas?.length, !!e.resultado?.final]), conv?.status, d.aparelho.online]);
+  const pendentes = meus.filter((e) => !RM.descartados.has(e.id)).filter((e) => e.resultado?.confirmar || e.status === 'rodando' || e.status === 'novo' || (tr && e.atualizado > tr.mtime) || (!tr && e.status !== 'ok') || (e.status === 'erro' && Date.now() - Date.parse(e.atualizado) < 10 * 60e3)).reverse();
+  const chave = JSON.stringify([RM.sid, tr?.chave, pendentes.map((e) => [e.id, e.status, e.resultado?.linhas?.length, !!e.resultado?.final, e.resultado?.fase, e.pedido.texto]), conv?.status, d.aparelho.online, !!RM.grav]);
   if (chave === RM.chaveChat) return;
   const msgsEl = $('.rm-msgs', el);
   const noFim = !msgsEl || msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
@@ -203,9 +205,14 @@ function rmChat() {
   const blocoEnvio = (e) => {
     const r = e.resultado || {};
     const rodando = e.status === 'rodando' || e.status === 'novo';
-    return `<div class="rm-msg eu"><div class="rm-bolha">${esc(e.pedido.texto).replace(/\n/g, '<br>')}</div><span class="rm-hora">do celular · ${rmAgo(e.criado)}</span></div>
+    const txt = e.pedido.texto || r.transcricao || '';
+    const bolha = e.pedido.voz
+      ? `<div class="rm-bolha rm-voz"><span class="rm-voz-cab">${icon('mic')} Áudio${e.pedido.dur ? ' · ' + rmDur(e.pedido.dur) : ''}</span>${txt ? `<span class="rm-voz-txt">${esc(txt).replace(/\n/g, '<br>')}</span>` : ''}</div>`
+      : `<div class="rm-bolha">${esc(txt).replace(/\n/g, '<br>')}</div>`;
+    return `<div class="rm-msg eu">${bolha}<span class="rm-hora">do celular · ${rmAgo(e.criado)}</span></div>
       ${(r.linhas || []).map(linha).join('')}
-      ${rodando ? `<div class="rm-rodando"><div class="spin sm"></div> ${e.status === 'novo' ? 'Esperando o PC pegar a mensagem…' : 'O Claude está trabalhando no PC…'} <button class="btn ghost sm" data-parar="${e.id}">${icon('stop')} Parar</button></div>` : ''}
+      ${rodando ? `<div class="rm-rodando"><div class="spin sm"></div> ${e.status === 'novo' ? 'Esperando o PC pegar a mensagem…' : r.fase === 'transcrevendo' ? 'Transcrevendo o áudio no PC…' : 'O Claude está trabalhando no PC…'} <button class="btn ghost sm" data-parar="${e.id}">${icon('stop')} Parar</button></div>` : ''}
+      ${r.confirmar ? `<div class="rm-confirma"><span>${icon('alerta')} O áudio fala em <b>${esc(r.palavra || '')}…</b> (compra, pagamento, publicação, apagar ou subir algo). Mandar para o Claude?</span><div class="rm-confirma-bt"><button class="btn ghost sm" data-conf-nao="${e.id}">Descartar</button><button class="btn rm-red sm" data-conf-sim="${e.id}">Enviar</button></div></div>` : ''}
       ${r.final && !r.final.ok ? `<div class="rm-erro">${esc(r.final.texto || 'Deu erro.')}</div>` : ''}
       ${e.status === 'erro' && r.erro ? `<div class="rm-erro">${esc(r.erro)}</div>` : ''}`;
   };
@@ -220,17 +227,34 @@ function rmChat() {
       ${tr ? (tr.msgs.length ? tr.msgs.map(linha).join('') : '<div class="pd-vazio">Conversa vazia.</div>') : RM.novaPendente ? '' : `<div class="rm-carregando"><div class="spin"></div><span>${d.aparelho.online ? 'Buscando a conversa no PC…' : 'O PC está offline.'}</span></div>`}
       ${pendentes.map(blocoEnvio).join('')}
     </div>
-    <form class="rm-envio" id="rmEnvio">
-      <textarea class="input" id="rmTexto" rows="1" placeholder="${ocupado ? 'Espere o Claude terminar…' : 'Escreva uma mensagem para o Claude…'}"></textarea>
-      <button class="btn rm-red" id="rmEnviar" ${ocupado ? 'disabled' : ''} title="Enviar">${icon('send')}</button>
+    <form class="rm-envio ${RM.grav ? 'gravando' : ''}" id="rmEnvio">
+      ${RM.grav
+        ? `<button type="button" class="btn ghost" id="rmGravX" title="Descartar o áudio">${icon('trash')}</button>
+           <div class="rm-grav"><span class="rm-grav-pt"></span><b id="rmGravT">${rmDur((Date.now() - RM.grav.inicio) / 1000)}</b><span class="dim">Gravando…</span></div>`
+        : `<textarea class="input" id="rmTexto" rows="1" placeholder="${ocupado ? 'Espere o Claude terminar…' : 'Mensagem ou áudio para o Claude…'}"></textarea>
+           <button type="button" class="btn ghost rm-mic" id="rmMic" ${ocupado ? 'disabled' : ''} title="Gravar áudio">${icon('mic')}</button>`}
+      <button class="btn rm-red" id="rmEnviar" ${ocupado && !RM.grav ? 'disabled' : ''} title="Enviar">${icon('send')}</button>
     </form>`;
   const ta = $('#rmTexto');
-  ta.value = rascunho;
-  const ajusta = () => { ta.style.height = 'auto'; ta.style.height = Math.min(180, ta.scrollHeight) + 'px'; };
-  ta.oninput = ajusta; ajusta();
-  if (foco) ta.focus();
-  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); $('#rmEnvio').requestSubmit(); } };
-  $('#rmEnvio').onsubmit = (e) => { e.preventDefault(); if (!ocupado) rmEnviar(ta.value, conv); };
+  if (ta) {
+    ta.value = rascunho;
+    // com texto mostra o enviar; vazio mostra o microfone (igual ao WhatsApp)
+    const ajusta = () => { ta.style.height = 'auto'; ta.style.height = Math.min(180, ta.scrollHeight) + 'px'; $('#rmEnvio').classList.toggle('com-texto', !!ta.value.trim()); };
+    ta.oninput = ajusta; ajusta();
+    if (foco) ta.focus();
+    ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); $('#rmEnvio').requestSubmit(); } };
+    $('#rmMic').onclick = () => { if (!ocupado) rmGravar(conv); };
+  } else {
+    $('#rmGravX').onclick = () => rmGravParar(false);
+  }
+  $('#rmEnvio').onsubmit = (e) => { e.preventDefault(); if (RM.grav) rmGravParar(true); else if (!ocupado) rmEnviar(ta.value, conv); };
+  $$('[data-conf-nao]', el).forEach((b) => (b.onclick = () => { RM.descartados.add(Number(b.dataset.confNao)); RM.chaveChat = ''; rmChat(); }));
+  $$('[data-conf-sim]', el).forEach((b) => (b.onclick = async () => {
+    const e = (d.envios || []).find((x) => x.id === Number(b.dataset.confSim));
+    if (!e) return;
+    RM.descartados.add(e.id);
+    await rmEnviar(e.pedido.texto || e.resultado?.transcricao, conv, null, true);
+  }));
   $('#rmVoltar').onclick = () => { RM.sid = ''; RM.novaPendente = null; rmUrl(); $('#rmConv').classList.remove('com-chat'); RM.chaveLista = ''; rmLista(); rmChat(); };
   $$('[data-parar]', el).forEach((b) => (b.onclick = async () => { b.disabled = true; try { await api('/api/remoto/comando', { body: { d: RM.d, tipo: 'parar', dados: { id: Number(b.dataset.parar) } } }); toast('Pedido para parar enviado.', 'ok'); } catch (er) { toast(er.message, 'err'); } }));
   const m = $('#rmMsgs');
@@ -246,10 +270,10 @@ function rmConfirma(titulo, html, okTxt) {
   });
 }
 
-async function rmEnviar(texto, conv, cwd) {
+async function rmEnviar(texto, conv, cwd, jaConfirmado) {
   texto = String(texto || '').trim();
   if (!texto) return;
-  if (SENSIVEL.test(texto) && !(await rmConfirma('Confirmar ação sensível', `<p>A mensagem fala em <b>${esc(texto.match(SENSIVEL)[0])}…</b> (compra, pagamento, publicação, apagar ou subir algo). Enviar mesmo assim?</p><blockquote class="rm-cit">${esc(texto.slice(0, 400))}</blockquote>`, 'Enviar'))) return;
+  if (!jaConfirmado && SENSIVEL.test(texto) && !(await rmConfirma('Confirmar ação sensível', `<p>A mensagem fala em <b>${esc(texto.match(SENSIVEL)[0])}…</b> (compra, pagamento, publicação, apagar ou subir algo). Enviar mesmo assim?</p><blockquote class="rm-cit">${esc(texto.slice(0, 400))}</blockquote>`, 'Enviar'))) return;
   if (conv?.status === 'trabalhando' && !(await rmConfirma('Essa conversa está trabalhando no PC', '<p>O Claude está mexendo nessa conversa no computador agora. Se mandar, a mensagem roda em paralelo, numa cópia sem tela. Mandar mesmo assim?</p>', 'Mandar'))) return;
   const btn = $('#rmEnviar');
   if (btn) btn.disabled = true;
@@ -261,6 +285,64 @@ async function rmEnviar(texto, conv, cwd) {
     await rmCarrega();
     rmChat();
   } catch (e) { toast(e.message, 'err'); if (btn) btn.disabled = false; }
+}
+
+/* ---------- mensagem de voz ----------
+   Grava no celular (MediaRecorder), manda para o painel e o PC transcreve com o Whisper antes de passar para o Claude. */
+const rmDur = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+async function rmGravar(conv) {
+  if (RM.grav) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Este navegador não grava áudio.', 'err');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch {
+    return toast('Sem acesso ao microfone. Libere o microfone para o site nas configurações do navegador.', 'err');
+  }
+  const tipo = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+  let rec;
+  try { rec = new MediaRecorder(stream, tipo ? { mimeType: tipo, audioBitsPerSecond: 32000 } : undefined); } catch { rec = new MediaRecorder(stream); }
+  const g = { rec, stream, partes: [], inicio: Date.now(), sid: RM.sid, conv, mime: rec.mimeType || tipo };
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) g.partes.push(e.data); };
+  rec.start(1000);
+  RM.grav = g;
+  g.timer = setInterval(() => {
+    // saiu da conversa (ou da pagina): descarta e desliga o microfone
+    if (!$('#rmEnvio') || RM.sid !== g.sid) return rmGravParar(false);
+    const s = (Date.now() - g.inicio) / 1000;
+    const t = $('#rmGravT');
+    if (t) t.textContent = rmDur(s);
+    if (s >= 600) { toast('Limite de 10 minutos: enviando.', 'ok'); rmGravParar(true); }
+  }, 250);
+  if (navigator.vibrate) navigator.vibrate(30);
+  RM.chaveChat = '';
+  rmChat();
+}
+function rmGravParar(enviar) {
+  const g = RM.grav;
+  if (!g) return;
+  RM.grav = null;
+  clearInterval(g.timer);
+  const dur = (Date.now() - g.inicio) / 1000;
+  g.rec.onstop = () => {
+    g.stream.getTracks().forEach((t) => t.stop());
+    if (!enviar) return;
+    if (dur < 1) return toast('Áudio curto demais.', 'err');
+    rmEnviarAudio(new Blob(g.partes, { type: g.mime || 'audio/webm' }), dur, g);
+  };
+  try { g.rec.stop(); } catch { g.stream.getTracks().forEach((t) => t.stop()); }
+  RM.chaveChat = '';
+  if ($('#rmChat')) rmChat();
+}
+async function rmEnviarAudio(blob, dur, g) {
+  const conv = g.conv;
+  if (conv?.status === 'trabalhando' && !(await rmConfirma('Essa conversa está trabalhando no PC', '<p>O Claude está mexendo nessa conversa no computador agora. Se mandar, a mensagem roda em paralelo, numa cópia sem tela. Mandar mesmo assim?</p>', 'Mandar'))) return;
+  try {
+    const b64 = await new Promise((ok, err) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => err(new Error('Não consegui ler o áudio.')); fr.readAsDataURL(blob); });
+    const r = await api('/api/remoto/comando', { body: { d: RM.d, tipo: 'enviar', dados: { sid: g.sid || null, cwd: conv?.cwd || null, audio: b64, mime: g.mime, dur: Math.round(dur) } } });
+    if (!g.sid) RM.novaPendente = r.id;
+    RM.chaveChat = '';
+    await rmCarrega();
+    rmChat();
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 function rmNovaConversa() {
