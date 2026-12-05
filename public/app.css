@@ -502,11 +502,11 @@ button.pill { cursor: pointer; }
 
 /* botao de atualizar: icone girando e conteudo esmaecido enquanto recarrega */
 @keyframes girar { to { transform: rotate(360deg); } }
-#refreshBtn.girando svg { animation: girar .7s linear infinite; }
-#refreshBtn.girando { border-color: var(--blue); color: var(--blue); }
+.btn.girando svg { animation: girar .7s linear infinite; }
+.btn.girando { border-color: var(--blue); color: var(--blue); }
 .content { transition: opacity .2s; }
 .content.recarregando { opacity: .45; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #refreshBtn.girando svg { animation-duration: 2s; } }
+@media (prefers-reduced-motion: reduce) { .btn.girando svg { animation-duration: 2s; } }
 
 /* ---------- Produtividade (Meu Dia) ---------- */
 .pd { --pd: #e5262d; --pd2: color-mix(in srgb, var(--pd) 16%, transparent); display: grid; gap: 14px; }

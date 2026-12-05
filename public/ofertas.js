@@ -61,7 +61,7 @@ async function pageGeral(c) {
   c.innerHTML = `
   <div class="card">
     <div class="cf-head"><div><h2>Dashboard Geral</h2><p>Visão consolidada da operação: receita, investimento, lucro e as ofertas que puxam o resultado.</p></div>
-      <div class="row"><button class="btn" id="gRef">${icon('refresh')} Atualizar</button><a class="btn" href="/api/orders.csv?${qs()}">${icon('down')} Exportar</a></div></div>
+      <div class="row"><button class="btn ${state.recarregando ? 'girando' : ''}" id="gRef" ${state.recarregando ? 'disabled' : ''}>${icon('refresh')} Atualizar</button><a class="btn" href="/api/orders.csv?${qs()}">${icon('down')} Exportar</a></div></div>
     <div class="cf-bar"><select class="input" id="gUnit">${unidadeOpts(d.unidades, unit)}</select><span class="dim">${esc(rangeLabel())}</span></div>
   </div>
   <div class="card section" style="padding:16px">
@@ -101,7 +101,7 @@ async function pageGeral(c) {
     <div class="top3">${d.top3.map((u, i) => topCard(u, i)).join('') || '<div class="dim">Nenhuma oferta com lucro no período.</div>'}</div>
   </div>`;
   $('#gUnit', c).onchange = (e) => { store.set('unit', e.target.value); route(); };
-  $('#gRef', c).onclick = () => route();
+  $('#gRef', c).onclick = (e) => recarregaComEfeito(e.currentTarget);
   $$('[data-go]', c).forEach((el) => el.onclick = () => { location.hash = el.dataset.go; });
   const pts = d.evolucao.pontos.filter((p) => p.net != null);
   const temGasto = pts.some((p) => p.spend != null);

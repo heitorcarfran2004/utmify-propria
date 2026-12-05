@@ -498,20 +498,23 @@ function renderFilters(show) {
     store.set('from', state.from); store.set('to', state.to);
     setPreset('custom');
   };
-  if ($('#refreshBtn')) $('#refreshBtn').onclick = async (e) => {
-    const b = e.currentTarget;
-    if (b.classList.contains('girando')) return;
-    b.classList.add('girando'); b.disabled = true; state.recarregando = true;
-    const c = $('#content'); c.classList.add('recarregando');
-    const ini = Date.now();
-    try { await recarregaContas(true); await route(); } finally {
-      // gira pelo menos uma volta inteira, para o clique ser visivel mesmo quando a resposta e instantanea
-      await new Promise((r) => setTimeout(r, Math.max(0, 700 - (Date.now() - ini))));
-      state.recarregando = false; c.classList.remove('recarregando');
-      const nb = $('#refreshBtn'); if (nb) { nb.classList.remove('girando'); nb.disabled = false; }
-      toast('Dados atualizados', 'ok');
-    }
-  };
+  if ($('#refreshBtn')) $('#refreshBtn').onclick = (e) => recarregaComEfeito(e.currentTarget);
+}
+
+// recarrega a pagina com o efeito: icone do botao girando e conteudo esmaecido (botao do topo e o "Atualizar" do Dashboard Geral)
+async function recarregaComEfeito(b) {
+  if (state.recarregando) return;
+  const id = b.id;
+  b.classList.add('girando'); b.disabled = true; state.recarregando = true;
+  const c = $('#content'); c.classList.add('recarregando');
+  const ini = Date.now();
+  try { await recarregaContas(true); await route(); } finally {
+    // gira pelo menos uma volta inteira, para o clique ser visivel mesmo quando a resposta e instantanea
+    await new Promise((r) => setTimeout(r, Math.max(0, 700 - (Date.now() - ini))));
+    state.recarregando = false; c.classList.remove('recarregando');
+    const nb = id && $('#' + id); if (nb) { nb.classList.remove('girando'); nb.disabled = false; }
+    toast('Dados atualizados', 'ok');
+  }
 }
 document.addEventListener('click', () => $('#datePop')?.classList.remove('open'));
 function setPreset(p) { state.preset = p; store.set('preset', p); route(); }
