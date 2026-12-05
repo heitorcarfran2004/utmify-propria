@@ -65,19 +65,17 @@ function smAvisoToken(t) {
   if (t.publicar && t.insights) return '';
   const falta = [!t.publicar && '<b>instagram_content_publish</b> (para o cron publicar os posts)', !t.insights && '<b>instagram_manage_insights</b> (alcance, views e seguidores novos por dia)'].filter(Boolean);
   return `<div class="sm-aviso">${icon('lamp')}<div><b>${t.tem ? 'O token do Instagram ainda não tem tudo.' : 'Falta o token do Instagram.'}</b> Gere um token no Graph API Explorer (app Gestor Claude) com as permissões de hoje mais ${falta.join(' e ')}, estenda para 60 dias e cole aqui.
-    <div class="row" style="margin-top:10px"><button class="btn primary sm" id="smToken">${icon('lapis')} Colar token</button><span class="dim" style="font-size:12px">${t.tem ? 'Permissões atuais: ' + esc(t.perms.filter((p) => /instagram|pages/.test(p)).join(', ')) : 'Enquanto isso, os números vêm do token do Meta do painel (só seguidores, curtidas e comentários).'}</span></div></div></div>`;
+    <div class="row" style="margin-top:10px"><button class="btn primary sm" data-smtoken>${icon('lapis')} Colar token</button><span class="dim" style="font-size:12px">${t.tem ? 'Permissões atuais: ' + esc(t.perms.filter((p) => /instagram|pages/.test(p)).join(', ')) : 'Enquanto isso, os números vêm do token do Meta do painel (só seguidores, curtidas e comentários).'}</span></div></div></div>`;
 }
 function smLigaToken(c) {
-  const b = $('#smToken', c);
-  if (!b) return;
-  b.onclick = () => modal('Token do Instagram', `<p class="dim" style="margin-top:0">Cole o token gerado no Graph API Explorer. Ele fica só no banco do painel.</p><textarea class="input" id="smTok" rows="4" placeholder="EAAG..." style="width:100%;font-family:monospace;font-size:12px"></textarea>`, {
+  $$('[data-smtoken]', c).forEach((b) => b.onclick = () => modal('Token do Instagram', `<p class="dim" style="margin-top:0">Cole o token gerado no Graph API Explorer. Ele fica só no banco do painel.</p><textarea class="input" id="smTok" rows="4" placeholder="EAAG..." style="width:100%;font-family:monospace;font-size:12px"></textarea>`, {
     okText: 'Salvar token',
     onOk: async (bg) => {
       const r = await api('/api/social/token', { body: { token: $('#smTok', bg).value } });
       toast(r.publicar ? 'Token salvo: já pode publicar.' : 'Token salvo, mas ainda sem permissão de publicar.', r.publicar ? 'ok' : 'err');
       route();
     },
-  });
+  }));
 }
 
 async function pageSocial(c) {
@@ -89,7 +87,7 @@ async function pageSocial(c) {
   const g7 = d.contas.some((x) => x.ganho_7d != null) ? d.contas.reduce((t, x) => t + (x.ganho_7d || 0), 0) : null;
   const prox = d.contas.flatMap((x) => x.proximos.map((p) => ({ ...p, conta: x }))).sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
   c.innerHTML = `<div class="cf-head"><div><h2>Social Media</h2><p>Os Instagrams que o Marketeiro toca: todo dia ele modela um viral do nicho e posta um <b>Reel às 11h</b> e um <b>carrossel às 19h</b> em cada perfil. Clique num perfil para ver o relatório completo.</p></div>
-    <button class="btn" id="smSync">${icon('sync')} Atualizar agora</button></div>
+    <div class="row"><button class="btn" data-smtoken>${icon('lapis')} Trocar token</button><button class="btn" id="smSync">${icon('sync')} Atualizar agora</button></div></div>
   ${smAvisoToken(d.token)}
   <div class="sm-resumo section">
     <div><span>Seguidores somados</span><b>${smK(total)}</b></div>
