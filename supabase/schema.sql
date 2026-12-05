@@ -168,7 +168,8 @@ begin
   foreach q in array coalesce(qs, '{}') loop
     if q ~* '^\s*(select|with)\s' then
       execute 'select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from (' || q || ') t' into r;
-    elsif q ~* '\sreturning\s' then
+    -- o "returning" so conta fora dos textos entre aspas (um texto salvo pode ter a palavra)
+    elsif regexp_replace(q, '''[^'']*(''''[^'']*)*''', '''''', 'g') ~* '\sreturning\s' then
       execute 'with t as (' || q || ') select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from t' into r;
     else
       execute q;
