@@ -12,6 +12,7 @@ const ofertas = require('./lib/ofertas');
 const prod = require('./lib/produtividade');
 const remoto = require('./lib/remoto');
 const reset = require('./lib/reset');
+const social = require('./lib/social');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
@@ -365,6 +366,17 @@ route('GET', '/api/reset', async (req, res, { user }) => send(res, 200, await re
 route('POST', '/api/reset/executar', async (req, res, { user, body }) => send(res, 200, await reset.executar(user.id, body)));
 route('PUT', '/api/reset/dashes', async (req, res, { user, body }) => send(res, 200, await reset.salvarDashes(user.id, body)));
 
+// Social Media (Marketeiro): os Instagrams da casa. O Marketeiro (PC, x-api-token) manda perfis, posts e diario; o cron publica
+route('GET', '/api/social', async (req, res, { user }) => send(res, 200, await social.painel(user.id)), { token: true });
+route('GET', '/api/social/conta', async (req, res, { user, query }) => send(res, 200, await social.relatorio(user.id, query.get('ig'))), { token: true });
+route('GET', '/api/social/visiveis', async (req, res, { user }) => send(res, 200, { perfis: await social.perfisVisiveis(user.id) }), { token: true });
+route('POST', '/api/social/contas', async (req, res, { user, body }) => send(res, 200, await social.salvarContas(user.id, body)), { token: true });
+route('POST', '/api/social/token', async (req, res, { user, body }) => send(res, 200, await social.salvarToken(user.id, body)), { token: true });
+route('POST', '/api/social/sync', async (req, res, { user, body }) => send(res, 200, { sync: await social.sincronizar(user.id, { forcar: true, igId: body.ig_id || null }) }), { token: true });
+route('POST', '/api/social/fila', async (req, res, { user, body }) => send(res, 200, await social.novoItem(user.id, body)), { token: true });
+route('PUT', '/api/social/fila/:id', async (req, res, { user, params, body }) => send(res, 200, await social.mexeItem(user.id, Number(params.id), body)), { token: true });
+route('POST', '/api/social/diario', async (req, res, { user, body }) => send(res, 200, await social.diario(user.id, body)), { token: true });
+
 // Acesso remoto: o celular (sessao) manda comandos; o agente do PC (x-api-token) busca e responde
 route('GET', '/api/remoto', async (req, res, { user, query }) => send(res, 200, await remoto.estado(user.id, query)));
 route('POST', '/api/remoto/comando', async (req, res, { user, body }) => send(res, 200, await remoto.comando(user.id, body)));
@@ -535,6 +547,8 @@ async function handle(req, res) {
 async function rotina() {
   const users = await db.prepare("SELECT DISTINCT user_id FROM ad_accounts WHERE enabled = 1 AND id NOT LIKE 'act_demo%'").all();
   const out = [];
+  // Instagram primeiro: post com horario marcado nao pode esperar o sync do Meta
+  out.push({ social: await social.rotina().catch((e) => ({ error: e.message })) });
   for (const u of users) out.push(await meta.syncUser(u.user_id, 2).catch((e) => ({ error: e.message })));
   out.push({ regras: await regras.rodarTodas().catch((e) => ({ error: e.message })) });
   await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
