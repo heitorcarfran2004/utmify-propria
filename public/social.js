@@ -190,8 +190,15 @@ function smGrafico(serie, cor) {
 const smRef = (r) => {
   if (!r) return '';
   const dados = [r.autor && '@' + String(r.autor).replace(/^@/, ''), r.views && smK(Number(r.views)) + ' views', r.rede].filter(Boolean).join(' · ');
-  return `<div class="sm-ref">${icon('link')}<div><b>Modelado de</b> ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(dados || 'ver o viral')}</a>` : esc(dados)}${r.por_que ? `<div class="dim">${esc(r.por_que)}</div>` : ''}</div></div>`;
+  // sem <a>: o card em volta muitas vezes já é um link, e link dentro de link quebra o layout (o navegador fecha o card no meio)
+  return `<div class="sm-ref">${icon('link')}<div><b>Modelado de</b> ${r.url ? `<span class="sm-ref-link" role="link" tabindex="0" data-href="${esc(r.url)}">${esc(dados || 'ver o viral')}</span>` : esc(dados)}${r.por_que ? `<div class="dim sm-ref-pq">${esc(r.por_que)}</div>` : ''}</div></div>`;
 };
+document.addEventListener('click', (e) => {
+  const l = e.target.closest && e.target.closest('.sm-ref-link');
+  if (!l) return;
+  e.preventDefault(); e.stopPropagation();
+  window.open(l.dataset.href, '_blank', 'noopener');
+}, true);
 
 // previa nativa: Reel = video vertical; carrossel = slides deslizando com bolinhas
 function smPreview(f, k) {

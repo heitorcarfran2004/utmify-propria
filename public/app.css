@@ -927,6 +927,10 @@ select.sel-oculto { display: none !important; }
 .sm-notas { color: var(--dim); font-size: 12px; border-left: 2px solid var(--line2); padding-left: 8px; white-space: pre-wrap; }
 .sm-ref { display: flex; gap: 7px; font-size: 12px; color: var(--muted); background: var(--bg2); border-radius: 8px; padding: 7px 9px; }
 .sm-ref > svg { width: 13px; height: 13px; flex-shrink: 0; margin-top: 2px; }
+.sm-ref > div { min-width: 0; overflow-wrap: anywhere; }
+.sm-ref-link { color: var(--blue); cursor: pointer; font-weight: 600; }
+.sm-ref-link:hover { text-decoration: underline; }
+.sm-ref-pq { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
 .sm-acoes { gap: 6px; margin-top: 2px; } .sm-acoes .btn svg { width: 13px; height: 13px; }
 .sm-ideias { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .sm-ideia { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text); }
