@@ -10,6 +10,7 @@ const { upsertOrder, sendPurchaseToCapi } = require('./lib/orders');
 const metrics = require('./lib/metrics');
 const ofertas = require('./lib/ofertas');
 const prod = require('./lib/produtividade');
+const appsMembros = require('./lib/apps');
 const remoto = require('./lib/remoto');
 const reset = require('./lib/reset');
 const social = require('./lib/social');
@@ -352,6 +353,7 @@ route('DELETE', '/api/expenses/:id', async (req, res, { user, params }) => {
 });
 
 // ---------- Produtividade: tarefas do dia, agenda e cronometro de foco ----------
+route('GET', '/api/apps', async (req, res, { user, query }) => send(res, 200, await appsMembros.painel(user.id, query.get('dias'))));
 route('GET', '/api/prod', async (req, res, { user, query }) => send(res, 200, await prod.estado(user.id, query.get('date'))));
 route('POST', '/api/prod/tarefas', async (req, res, { user, body }) => send(res, 200, await prod.novaTarefa(user.id, body)));
 route('PUT', '/api/prod/tarefas/:id', async (req, res, { user, params, body }) => send(res, 200, await prod.editaTarefa(user.id, Number(params.id), body)));
