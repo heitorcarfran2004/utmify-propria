@@ -250,12 +250,12 @@ function smLigaFila(c, fila) {
     if (pv) pv.hidden = i <= 0; if (nx) nx.hidden = i >= el.children.length - 1;
   }, 60)));
   // setinhas (mouse): passam um slide por vez
-  $('[data-nav]', c).forEach((b) => b.onclick = (e) => {
+  $$('[data-nav]', c).forEach((b) => b.onclick = (e) => {
     e.preventDefault(); e.stopPropagation();
     const el = $('[data-slides]', b.parentElement);
     el.scrollBy({ left: Number(b.dataset.nav) * el.clientWidth, behavior: 'smooth' });
   });
-  $('[data-ac]', c).forEach((b) => b.onclick = async () => {
+  $$('[data-ac]', c).forEach((b) => b.onclick = async () => {
     const id = Number(b.dataset.id), ac = b.dataset.ac;
     const f = fila.find((x) => x.id === id);
     if (ac === 'editar') {
