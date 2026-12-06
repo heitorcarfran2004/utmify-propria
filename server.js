@@ -225,7 +225,7 @@ route('GET', '/api/campaigns', async (req, res, { user, query }) => {
 route('GET', '/api/meta/profiles', async (req, res, { user }) => {
   const profiles = await db.prepare('SELECT id, name, fb_user_id, created_at FROM meta_profiles WHERE user_id = ?').all(user.id);
   send(res, 200, { profiles });
-});
+}, { token: true });
 route('POST', '/api/meta/profiles', async (req, res, { user, body }) => {
   const token = String(body.token || '').trim();
   if (!token) throw new HttpError(400, 'Informe o token de acesso.');
@@ -237,7 +237,7 @@ route('POST', '/api/meta/profiles', async (req, res, { user, body }) => {
   else id = Number((await db.prepare('INSERT INTO meta_profiles (user_id, name, token, fb_user_id, created_at) VALUES (?, ?, ?, ?, ?)').run(user.id, info.me.name, token, info.me.id, new Date().toISOString())).lastInsertRowid);
   await meta.saveAccounts(user.id, id, info.accounts);
   send(res, 200, { ok: true, profile: { id, name: info.me.name }, accounts: info.accounts.length });
-});
+}, { token: true });
 route('DELETE', '/api/meta/profiles/:id', async (req, res, { user, params }) => {
   await db.prepare('UPDATE ad_accounts SET enabled = 0, profile_id = NULL WHERE user_id = ? AND profile_id = ?').run(user.id, params.id);
   await db.prepare('DELETE FROM meta_profiles WHERE user_id = ? AND id = ?').run(user.id, params.id);
@@ -247,15 +247,15 @@ route('GET', '/api/meta/accounts', async (req, res, { user }) => {
   const accounts = await db.prepare(`SELECT a.id, a.name, a.currency, a.timezone, a.account_status, a.enabled, a.last_sync, a.last_error, a.profile_id, p.name AS profile_name
     FROM ad_accounts a LEFT JOIN meta_profiles p ON p.id = a.profile_id WHERE a.user_id = ? ORDER BY a.enabled DESC, a.name`).all(user.id);
   send(res, 200, { accounts });
-});
+}, { token: true });
 route('PUT', '/api/meta/accounts/:id', async (req, res, { user, params, body }) => {
   await db.prepare('UPDATE ad_accounts SET enabled = ? WHERE user_id = ? AND id = ?').run(body.enabled ? 1 : 0, user.id, decodeURIComponent(params.id));
   send(res, 200, { ok: true });
-});
+}, { token: true });
 route('POST', '/api/meta/sync', async (req, res, { user, body }) => {
   const days = Math.min(90, Math.max(1, Number(body.days) || 7));
   send(res, 200, await meta.syncUser(user.id, days));
-});
+}, { token: true });
 route('POST', '/api/meta/entity/:id/status', async (req, res, { user, params, body }) => {
   try { await meta.setStatus(user.id, params.id, body.status); } catch (e) { throw new HttpError(400, e.message); }
   send(res, 200, { ok: true });
