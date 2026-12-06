@@ -17,6 +17,9 @@ const appsKpi = (label, valor, hint, hl) => `<div class="card kpi${hl ? ' hl' : 
 const appsDado = (rot, val, sub) => `<div class="app-dado"><span class="muted">${rot}</span><b>${val}</b>${sub ? `<span class="muted sub">${sub}</span>` : ''}</div>`;
 const appsFiltros = (dias, extra) => [7, 30, 90, 365].map((n) => `<button class="btn sm ${n === dias ? '' : 'ghost'}" data-dias="${n}">${n === 365 ? '1 ano' : n + ' dias'}</button>`).join('')
   + `<span class="muted" style="margin-left:auto;font-size:12px">${extra}</span>`;
+// de onde veio a venda, em português (utm_source da venda)
+const appsOrigem = (o) => ({ app: 'De dentro do app', FB: 'Anúncio do Facebook', fb: 'Anúncio do Facebook', facebook: 'Anúncio do Facebook', instagram: 'Instagram', organic: 'Orgânico', wiapy: 'Link direto da Wiapy' })[o] || (o ? o : 'Sem rastreio');
+const appsSemDados = (a) => a.rastreio && !a.aberturas && !a.instalacoes_total && !a.push_ativos && !a.vendas_app_total;
 const appsMes = (m) => { const [a, b] = String(m).split('-'); return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(b) - 1] + '/' + a; };
 
 async function pageApps(c) {
@@ -33,8 +36,8 @@ async function pageApps(c) {
   <div class="grid kpis">
     ${appsKpi('Instalações', num(soma('instalacoes')), num(soma('instalacoes_total')) + ' desde o início')}
     ${appsKpi('Notificações ativas', num(soma('push_ativos')), num(soma('push_on')) + ' ativaram no período')}
-    ${appsKpi('Vendas de dentro dos apps', money(soma('fat_app')), num(soma('vendas_app')) + ' vendas · ' + num(soma('cliques_comprar')) + ' cliques em comprar', true)}
-    ${appsKpi('Pós-funil no período', money(soma('outros_fat_periodo')), num(soma('outros_qtd_periodo')) + ' compras de outro produto · + ' + money(soma('mesmo_fat_periodo')) + ' em recompras')}
+    ${appsKpi('Vendas de dentro dos apps', money(soma('fat_app')), num(soma('vendas_app')) + ' vendas no período · ' + money(soma('fat_app_total')) + ' desde sempre', true)}
+    ${appsKpi('Pós-funil no período', money(soma('outros_fat_periodo')), num(soma('outros_qtd_periodo')) + ' compras de OUTRO produto · fora daqui: ' + money(soma('mesmo_fat_periodo')) + ' de recompra do mesmo produto')}
   </div>
   <div class="grid kpis" style="margin-top:14px">
     ${appsKpi('LTV médio', money(clientes ? fatTotal / clientes : 0), num(clientes) + ' clientes nos apps acompanhados')}
@@ -48,12 +51,10 @@ async function pageApps(c) {
 }
 
 function cartaoApp(a) {
-  const uso = a.eventos
-    ? appsDado('Instalações', num(a.instalacoes_total), num(a.push_ativos) + ' com notificação ativa')
-      + appsDado('Vendas no app', money(a.fat_app), num(a.vendas_app) + ' vendas no período')
-    : '';
+  const uso = appsDado('Instalações', num(a.instalacoes_total), num(a.push_ativos) + ' com notificação ativa')
+    + appsDado('Vendas de dentro do app', money(a.fat_app_total), num(a.vendas_app_total) + ' vendas · ' + money(a.fat_app) + ' no período');
   return `<section class="card app-cartao" data-app="${esc(a.id)}" role="button" tabindex="0">
-    <h3>${icon('celular')} ${esc(a.nome)}<span class="sub">${a.eventos ? '' : 'app antigo · só vendas'}</span></h3>
+    <h3>${icon('celular')} ${esc(a.nome)}<span class="sub">${appsSemDados(a) ? 'rastreio de uso desde ' + esc(a.rastreio.slice(0, 5)) : ''}</span></h3>
     <a class="muted app-url" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url.replace('https://', ''))} ${icon('ext')}</a>
     <div class="app-dados">
       ${appsDado('Clientes', num(a.clientes), 'LTV ' + money(a.ltv))}
@@ -76,9 +77,10 @@ async function pageAppDetalhe(c, id, dias) {
     : `<p class="muted" style="margin:0;font-size:13px">${vazio}</p>`;
   const tipo = (mesmo) => mesmo ? '<span class="tag">recompra</span>' : '<span class="tag ok">outro produto</span>';
 
-  const uso = a.eventos ? `
+  const aviso = appsSemDados(a) ? `<p class="muted" style="margin:0 0 12px;font-size:13px">App antigo: o rastreio de uso (instalação, notificação, cliques e vendas de dentro do app) foi ligado em ${esc(a.rastreio)}. Os números aparecem a partir daí.</p>` : '';
+  const uso = `
   <section class="card">
-    <h3>${icon('celular')} Uso do app <span class="sub">últimos ${dias} dias</span></h3>
+    <h3>${icon('celular')} Uso do app <span class="sub">últimos ${dias} dias</span></h3>${aviso}
     <div class="app-dados largo">
       ${appsDado('Aparelhos que abriram', num(a.aparelhos), num(a.aberturas) + ' aberturas · ' + num(a.aberturas_app) + ' pelo ícone')}
       ${appsDado('Instalações', num(a.instalacoes), num(a.instalacoes_total) + ' desde o início')}
@@ -98,7 +100,11 @@ async function pageAppDetalhe(c, id, dias) {
     ${tabela(['Produto no app', 'Viram bloqueado', 'Cliques em comprar', 'Vendas', 'Faturamento'],
       a.itens.map((x) => `<tr><td class="l">${esc(x.item)}</td><td>${num(x.viu)}</td><td>${num(x.cliques)}</td><td>${num(x.vendas)}</td><td>${money(x.fat)}</td></tr>`),
       'Ninguém abriu um produto bloqueado no período.')}
-  </section>` : `<section class="card"><p class="muted" style="margin:0;font-size:13px">App antigo: ainda sem o rastreio de uso (instalação, notificação, cliques). Abaixo, só as vendas.</p></section>`;
+  </section>
+  <section class="card"><h3>Vendas feitas de dentro do app <span class="sub">${num(a.vendas_app_total)} vendas · ${money(a.fat_app_total)} desde sempre</span></h3>
+    ${tabela(['Produto', 'Quando', 'Preço', 'Valor'],
+      d.do_app.map((x) => `<tr><td class="l">${esc(x.produto || x.item)}</td><td>${esc(new Date(x.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${x.desconto ? '<span class="tag ok">com 20% OFF</span>' : 'cheio'}</td><td>${money(x.valor)}</td></tr>`),
+      'Nenhuma venda feita de dentro do app ainda. Só conta aqui a compra que sai do botão de comprar do app (o link leva utm_source=app).')}</section>`;
 
   c.innerHTML = `
   <div class="row" style="gap:6px;margin-bottom:14px;flex-wrap:wrap">
@@ -136,9 +142,9 @@ async function pageAppDetalhe(c, id, dias) {
       <section class="card"><h3>Clientes novos por mês</h3>
         ${tabela(['Mês', 'Clientes'], d.entradas.map((x) => `<tr><td class="l">${appsMes(x.mes)}</td><td>${num(x.clientes)}</td></tr>`), 'Nenhuma venda do produto de entrada ainda.')}</section>
     </div>
-    <section class="card"><h3>Compras depois da 1ª <span class="sub">${d.recentes.length >= 60 ? 'as 60 mais recentes' : num(d.recentes.length) + ' compras'}</span></h3>
-      ${tabela(['Produto', 'Tipo', 'Quando', 'Dias depois', 'Origem', 'Valor'],
-        d.recentes.map((x) => `<tr><td class="l">${esc(x.produto || '')}</td><td>${tipo(x.mesmo)}</td><td>${esc(new Date(x.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${String(x.dias).replace('.', ',')}</td><td>${esc(x.origem === 'app' ? 'de dentro do app' : x.origem || 'sem UTM')}</td><td>${money(x.valor)}</td></tr>`),
+    <section class="card"><h3>Compras depois da 1ª <span class="sub">recompra = o cliente comprou de novo um produto que já tinha · ${d.recentes.length >= 60 ? 'as 60 mais recentes' : num(d.recentes.length) + ' compras'}</span></h3>
+      ${tabela(['Produto', 'Tipo', 'Quando', 'Dias depois', 'Veio de', 'Valor'],
+        d.recentes.map((x) => `<tr><td class="l">${esc(x.produto || '')}</td><td>${tipo(x.mesmo)}</td><td>${esc(new Date(x.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${String(x.dias).replace('.', ',')}</td><td>${esc(appsOrigem(x.origem))}</td><td>${money(x.valor)}</td></tr>`),
         'Nenhuma compra depois da primeira, ainda.')}</section>
   </div>`;
   c.querySelectorAll('[data-dias]').forEach((b) => b.onclick = () => { location.hash = '#/apps?app=' + encodeURIComponent(id) + '&dias=' + b.dataset.dias; });
