@@ -957,3 +957,26 @@ select.sel-oculto { display: none !important; }
 .sm-nav[hidden] { display: none; }
 .sm-nav-prev { left: 8px; } .sm-nav-next { right: 8px; }
 @media (hover: none) { .sm-nav { display: none; } }
+
+/* ---------- aba Apps (public/apps.js) ---------- */
+.apps-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; align-items: start; }
+@media (max-width: 900px) { .apps-grade { grid-template-columns: minmax(0, 1fr); } }
+.app-cartao { cursor: pointer; transition: border-color .15s, transform .15s; display: flex; flex-direction: column; gap: 10px; }
+.app-cartao:hover, .app-cartao:focus-visible { border-color: var(--blue); outline: none; }
+.app-cartao h3 { margin: 0; }
+.app-url { font-size: 12px; margin-top: -6px; }
+.app-url svg { width: 12px; height: 12px; vertical-align: -1px; }
+.app-dados { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; }
+.app-dados.largo { margin-bottom: 14px; }
+@media (max-width: 560px) { .app-dados { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.app-dado { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.app-dado > .muted { font-size: 12px; }
+.app-dado b { font-size: 18px; }
+.app-dado .sub { font-size: 11.5px; }
+.app-ver { color: var(--blue2); font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.app-ver svg { width: 15px; height: 15px; transform: rotate(-90deg); }
+.app-h4 { margin: 4px 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+.app-funil { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.app-funil .seta { color: var(--dim); font-size: 20px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--card2); color: var(--muted); border: 1px solid var(--line2); white-space: nowrap; }
+.tag.ok { background: rgba(34, 197, 94, .12); color: var(--green); border-color: rgba(34, 197, 94, .3); }

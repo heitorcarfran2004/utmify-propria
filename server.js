@@ -354,6 +354,7 @@ route('DELETE', '/api/expenses/:id', async (req, res, { user, params }) => {
 
 // ---------- Produtividade: tarefas do dia, agenda e cronometro de foco ----------
 route('GET', '/api/apps', async (req, res, { user, query }) => send(res, 200, await appsMembros.painel(user.id, query.get('dias'))));
+route('GET', '/api/apps/detalhe', async (req, res, { user, query }) => send(res, 200, await appsMembros.detalhe(user.id, query.get('app'), query.get('dias'))));
 route('GET', '/api/prod', async (req, res, { user, query }) => send(res, 200, await prod.estado(user.id, query.get('date'))));
 route('POST', '/api/prod/tarefas', async (req, res, { user, body }) => send(res, 200, await prod.novaTarefa(user.id, body)));
 route('PUT', '/api/prod/tarefas/:id', async (req, res, { user, params, body }) => send(res, 200, await prod.editaTarefa(user.id, Number(params.id), body)));

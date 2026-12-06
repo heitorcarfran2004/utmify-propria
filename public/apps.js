@@ -1,6 +1,8 @@
 'use strict';
 /* Aba Apps: uso das áreas de membros (aberturas, instalações, notificações), vendas feitas de dentro dos apps
-   e o pós-funil (o que os clientes compram depois da 1ª compra). Dados em /api/apps (lib/apps.js).
+   e o pós-funil (o que os clientes compram depois da 1ª compra). Dados em /api/apps e /api/apps/detalhe (lib/apps.js).
+   Visão geral = um cartão enxuto por app (2 colunas); #/apps?app=<id> = página do app com tudo detalhado.
+   Pós-funil separado em "outro produto" (compra de verdade de algo novo) e "recompra do mesmo produto de entrada".
    Usa os utilitarios do app.js (api, icon, esc, money, num, pct, hashParams). */
 
 Object.assign(I, {
@@ -11,63 +13,133 @@ Object.assign(PAGES, {
   apps: { title: 'Apps', icon: 'celular', render: pageApps },
 });
 
+const appsKpi = (label, valor, hint, hl) => `<div class="card kpi${hl ? ' hl' : ''}"><div class="label">${label}</div><div class="value">${valor}</div><div class="hint">${hint || ''}</div></div>`;
+const appsDado = (rot, val, sub) => `<div class="app-dado"><span class="muted">${rot}</span><b>${val}</b>${sub ? `<span class="muted sub">${sub}</span>` : ''}</div>`;
+const appsFiltros = (dias, extra) => [7, 30, 90, 365].map((n) => `<button class="btn sm ${n === dias ? '' : 'ghost'}" data-dias="${n}">${n === 365 ? '1 ano' : n + ' dias'}</button>`).join('')
+  + `<span class="muted" style="margin-left:auto;font-size:12px">${extra}</span>`;
+const appsMes = (m) => { const [a, b] = String(m).split('-'); return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(b) - 1] + '/' + a; };
+
 async function pageApps(c) {
-  const dias = Number(hashParams().get('dias')) || 30;
+  const hp = hashParams();
+  const dias = Number(hp.get('dias')) || 30;
+  if (hp.get('app')) return pageAppDetalhe(c, hp.get('app'), dias);
   const d = await api('/api/apps?dias=' + dias);
-  const filtros = [7, 30, 90, 365].map((n) => `<button class="btn sm ${n === dias ? '' : 'ghost'}" data-dias="${n}">${n === 365 ? '1 ano' : n + ' dias'}</button>`).join('');
   if (d.indisponivel) { c.innerHTML = `<div class="card">A aba Apps só funciona no painel da nuvem (Supabase).</div>`; return; }
   const A = d.apps;
   const soma = (k) => A.reduce((s, a) => s + (a[k] || 0), 0);
-  const kpi = (label, valor, hint, hl) => `<div class="card kpi${hl ? ' hl' : ''}"><div class="label">${label}</div><div class="value">${valor}</div><div class="hint">${hint || ''}</div></div>`;
-  const clientes = soma('clientes'), fatTotal = soma('fat_total'), recompr = soma('recompradores');
+  const clientes = soma('clientes'), fatTotal = soma('fat_total'), compraramOutro = soma('compraram_outro');
   c.innerHTML = `
-  <div class="row" style="gap:6px;margin-bottom:14px;flex-wrap:wrap">${filtros}<span class="muted" style="margin-left:auto;font-size:12px">Uso do app e vendas internas: últimos ${dias} dias · pós-funil e LTV: desde sempre</span></div>
+  <div class="row" style="gap:6px;margin-bottom:14px;flex-wrap:wrap">${appsFiltros(dias, `Uso do app e vendas internas: últimos ${dias} dias · pós-funil e LTV: desde sempre`)}</div>
   <div class="grid kpis">
-    ${kpi('Instalações', num(soma('instalacoes')), num(soma('instalacoes_total')) + ' desde o início')}
-    ${kpi('Notificações ativas', num(soma('push_ativos')), num(soma('push_on')) + ' ativaram no período')}
-    ${kpi('Vendas de dentro dos apps', money(soma('fat_app')), num(soma('vendas_app')) + ' vendas · ' + num(soma('cliques_comprar')) + ' cliques em comprar', true)}
-    ${kpi('Pós-funil no período', money(soma('pos_fat_periodo')), num(soma('pos_qtd_periodo')) + ' compras depois da 1ª')}
+    ${appsKpi('Instalações', num(soma('instalacoes')), num(soma('instalacoes_total')) + ' desde o início')}
+    ${appsKpi('Notificações ativas', num(soma('push_ativos')), num(soma('push_on')) + ' ativaram no período')}
+    ${appsKpi('Vendas de dentro dos apps', money(soma('fat_app')), num(soma('vendas_app')) + ' vendas · ' + num(soma('cliques_comprar')) + ' cliques em comprar', true)}
+    ${appsKpi('Pós-funil no período', money(soma('outros_fat_periodo')), num(soma('outros_qtd_periodo')) + ' compras de outro produto · + ' + money(soma('mesmo_fat_periodo')) + ' em recompras')}
   </div>
   <div class="grid kpis" style="margin-top:14px">
-    ${kpi('LTV médio', money(clientes ? fatTotal / clientes : 0), num(clientes) + ' clientes nos apps acompanhados')}
-    ${kpi('Pós-funil (desde sempre)', money(soma('pos_fat')), num(soma('pos_qtd')) + ' compras depois da 1ª')}
-    ${kpi('Recompra', pct(clientes ? recompr / clientes : 0), num(recompr) + ' clientes voltaram a comprar')}
-    ${kpi('Upsell no funil', num(soma('upsells')), 'compras até 30 min depois da 1ª')}
+    ${appsKpi('LTV médio', money(clientes ? fatTotal / clientes : 0), num(clientes) + ' clientes nos apps acompanhados')}
+    ${appsKpi('Pós-funil (desde sempre)', money(soma('outros_fat')), num(soma('outros_qtd')) + ' compras de outro produto, depois de 30 min')}
+    ${appsKpi('Recompra do mesmo produto', money(soma('mesmo_fat')), num(soma('mesmo_qtd')) + ' vezes o cliente comprou o produto de entrada de novo')}
+    ${appsKpi('Compraram outro produto', pct(clientes ? compraramOutro / clientes : 0), num(compraramOutro) + ' clientes · ' + num(soma('upsells')) + ' upsells no funil')}
   </div>
-  <div style="display:flex;flex-direction:column;gap:14px;margin-top:18px">${A.map(cartaoApp).join('')}</div>`;
+  <div class="apps-grade">${A.map(cartaoApp).join('')}</div>`;
   c.querySelectorAll('[data-dias]').forEach((b) => b.onclick = () => { location.hash = '#/apps?dias=' + b.dataset.dias; });
+  c.querySelectorAll('[data-app]').forEach((b) => b.onclick = (e) => { if (e.target.closest('a')) return; location.hash = '#/apps?app=' + b.dataset.app + '&dias=' + dias; });
 }
 
 function cartaoApp(a) {
-  const linha = (rot, val, sub) => `<div style="display:flex;flex-direction:column;gap:2px;min-width:120px"><span class="muted" style="font-size:12px">${rot}</span><b style="font-size:18px">${val}</b>${sub ? `<span class="muted" style="font-size:11.5px">${sub}</span>` : ''}</div>`;
-  const uso = a.eventos ? `
-      <div style="display:flex;flex-wrap:wrap;gap:18px 26px;margin-bottom:14px">
-        ${linha('Aparelhos que abriram', num(a.aparelhos), num(a.aberturas) + ' aberturas · ' + num(a.aberturas_app) + ' pelo ícone')}
-        ${linha('Instalações', num(a.instalacoes), num(a.instalacoes_total) + ' desde o início')}
-        ${linha('Notificações ativas', num(a.push_ativos), num(a.push_on) + ' ativaram no período')}
-        ${linha('Entraram com e-mail', num(a.logins), a.logins_falhos ? num(a.logins_falhos) + ' e-mails sem compra' : '')}
-        ${linha('Viram produto bloqueado', num(a.viu_bloqueado), num(a.cliques_comprar) + ' clicaram em comprar')}
-        ${linha('Vendas de dentro do app', money(a.fat_app), num(a.vendas_app) + ' vendas' + (a.cliques_comprar ? ' · conv. ' + pct(a.vendas_app / a.cliques_comprar) : ''))}
-        ${linha('Pedidos de suporte', num(a.suporte))}
-      </div>` : `<p class="muted" style="margin:0 0 12px;font-size:13px">App antigo: ainda sem o rastreio de uso (instalação, notificação, cliques). Abaixo, só as vendas.</p>`;
-  const itens = a.itens.length ? `
-      <div class="table-wrap" style="margin-bottom:14px"><table><thead><tr><th class="l">Produto no app</th><th>Viram bloqueado</th><th>Cliques em comprar</th><th>Vendas</th><th>Faturamento</th></tr></thead><tbody>
-        ${a.itens.map((x) => `<tr><td class="l">${esc(x.item)}</td><td>${num(x.viu)}</td><td>${num(x.cliques)}</td><td>${num(x.vendas)}</td><td>${money(x.fat)}</td></tr>`).join('')}
-      </tbody></table></div>` : '';
-  const recentes = a.recentes.length ? `
-      <div class="table-wrap"><table><thead><tr><th class="l">Compra depois da 1ª</th><th>Quando</th><th>Dias depois</th><th>Origem</th><th>Valor</th></tr></thead><tbody>
-        ${a.recentes.map((x) => `<tr><td class="l">${esc(x.produto || '')}</td><td>${esc(new Date(x.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${String(x.dias).replace('.', ',')}</td><td>${esc(x.origem === 'app' ? 'de dentro do app' : x.origem || 'sem UTM')}</td><td>${money(x.valor)}</td></tr>`).join('')}
-      </tbody></table></div>` : '<p class="muted" style="margin:0;font-size:13px">Nenhuma compra depois da primeira, ainda.</p>';
-  return `<section class="card">
-    <h3>${icon('celular')} ${esc(a.nome)} <a class="muted" style="font-weight:400;font-size:12px" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url.replace('https://', ''))} ${icon('ext')}</a>
-      <span class="sub">${num(a.clientes)} clientes · LTV ${money(a.ltv)}</span></h3>
-    ${uso}
-    <div style="display:flex;flex-wrap:wrap;gap:18px 26px;margin-bottom:14px">
-      ${linha('Faturamento dos clientes', money(a.fat_total), 'tudo o que esses clientes já pagaram')}
-      ${linha('No funil (até 30 min)', money(a.fat_funil), num(a.upsells) + ' upsells/compras extras')}
-      ${linha('Pós-funil', money(a.pos_fat), num(a.pos_qtd) + ' compras · ' + num(a.recompradores) + ' clientes')}
-      ${linha('Recompra', pct(a.clientes ? a.recompradores / a.clientes : 0), a.pos_app ? num(a.pos_app) + ' pelo app' : '')}
+  const uso = a.eventos
+    ? appsDado('Instalações', num(a.instalacoes_total), num(a.push_ativos) + ' com notificação ativa')
+      + appsDado('Vendas no app', money(a.fat_app), num(a.vendas_app) + ' vendas no período')
+    : '';
+  return `<section class="card app-cartao" data-app="${esc(a.id)}" role="button" tabindex="0">
+    <h3>${icon('celular')} ${esc(a.nome)}<span class="sub">${a.eventos ? '' : 'app antigo · só vendas'}</span></h3>
+    <a class="muted app-url" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url.replace('https://', ''))} ${icon('ext')}</a>
+    <div class="app-dados">
+      ${appsDado('Clientes', num(a.clientes), 'LTV ' + money(a.ltv))}
+      ${appsDado('Pós-funil', money(a.outros_fat), num(a.outros_qtd) + ' compras de outro produto')}
+      ${appsDado('Recompra', money(a.mesmo_fat), num(a.mesmo_qtd) + ' do mesmo produto')}
+      ${uso}
     </div>
-    ${itens}${recentes}
+    <div class="app-ver">Ver detalhes ${icon('chev')}</div>
   </section>`;
+}
+
+async function pageAppDetalhe(c, id, dias) {
+  const d = await api('/api/apps/detalhe?app=' + encodeURIComponent(id) + '&dias=' + dias);
+  if (d.indisponivel) { c.innerHTML = `<div class="card">A aba Apps só funciona no painel da nuvem (Supabase).</div>`; return; }
+  if (d.erro) { c.innerHTML = `<div class="card">${esc(d.erro)} · <a href="#/apps">voltar</a></div>`; return; }
+  const a = d.app;
+  $('#pageTitle').textContent = 'Apps · ' + a.nome;
+  const tabela = (cab, linhas, vazio) => linhas.length
+    ? `<div class="table-wrap"><table><thead><tr>${cab.map((h, i) => `<th${i ? '' : ' class="l"'}>${h}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`
+    : `<p class="muted" style="margin:0;font-size:13px">${vazio}</p>`;
+  const tipo = (mesmo) => mesmo ? '<span class="tag">recompra</span>' : '<span class="tag ok">outro produto</span>';
+
+  const uso = a.eventos ? `
+  <section class="card">
+    <h3>${icon('celular')} Uso do app <span class="sub">últimos ${dias} dias</span></h3>
+    <div class="app-dados largo">
+      ${appsDado('Aparelhos que abriram', num(a.aparelhos), num(a.aberturas) + ' aberturas · ' + num(a.aberturas_app) + ' pelo ícone')}
+      ${appsDado('Instalações', num(a.instalacoes), num(a.instalacoes_total) + ' desde o início')}
+      ${appsDado('Entraram com e-mail', num(a.logins), a.logins_falhos ? num(a.logins_falhos) + ' e-mails sem compra' : '')}
+      ${appsDado('Notificações ativas', num(a.push_ativos), num(a.push_on) + ' ativaram · ' + num(a.push_negou) + ' negaram no período')}
+      ${appsDado('Abriram um produto', num(a.viu_item), num(a.leu) + ' leituras')}
+      ${appsDado('Pedidos de suporte', num(a.suporte))}
+    </div>
+    <h4 class="app-h4">Venda de dentro do app</h4>
+    <div class="app-funil">
+      ${appsDado('Viram produto bloqueado', num(a.viu_bloqueado))}
+      <span class="seta">→</span>
+      ${appsDado('Clicaram em comprar', num(a.cliques_comprar), a.viu_bloqueado ? pct(a.cliques_comprar / a.viu_bloqueado) + ' de quem viu' : '')}
+      <span class="seta">→</span>
+      ${appsDado('Compraram', num(a.vendas_app), (a.cliques_comprar ? pct(a.vendas_app / a.cliques_comprar) + ' dos cliques · ' : '') + money(a.fat_app))}
+    </div>
+    ${tabela(['Produto no app', 'Viram bloqueado', 'Cliques em comprar', 'Vendas', 'Faturamento'],
+      a.itens.map((x) => `<tr><td class="l">${esc(x.item)}</td><td>${num(x.viu)}</td><td>${num(x.cliques)}</td><td>${num(x.vendas)}</td><td>${money(x.fat)}</td></tr>`),
+      'Ninguém abriu um produto bloqueado no período.')}
+  </section>` : `<section class="card"><p class="muted" style="margin:0;font-size:13px">App antigo: ainda sem o rastreio de uso (instalação, notificação, cliques). Abaixo, só as vendas.</p></section>`;
+
+  c.innerHTML = `
+  <div class="row" style="gap:6px;margin-bottom:14px;flex-wrap:wrap">
+    <a class="btn sm ghost" href="#/apps?dias=${dias}">← Todos os apps</a>
+    <a class="btn sm ghost" href="${esc(a.url)}" target="_blank" rel="noopener">Abrir o app ${icon('ext')}</a>
+    ${appsFiltros(dias, `Uso e vendas no app: últimos ${dias} dias · o resto: desde sempre`)}
+  </div>
+  <div class="grid kpis">
+    ${appsKpi('Clientes', num(a.clientes), 'compraram o produto de entrada')}
+    ${appsKpi('LTV médio', money(a.ltv), money(a.fat_total) + ' no total', true)}
+    ${appsKpi('Pós-funil', money(a.outros_fat), num(a.outros_qtd) + ' compras de outro produto · ' + num(a.compraram_outro) + ' clientes')}
+    ${appsKpi('Recompra do mesmo produto', money(a.mesmo_fat), num(a.mesmo_qtd) + ' compras')}
+  </div>
+  <div class="grid kpis" style="margin-top:14px">
+    ${appsKpi('No funil (até 30 min)', money(a.fat_funil), num(a.upsells) + ' upsells/compras extras + a 1ª compra')}
+    ${appsKpi('Compraram outro produto', pct(a.clientes ? a.compraram_outro / a.clientes : 0), num(a.compraram_outro) + ' de ' + num(a.clientes) + ' clientes')}
+    ${appsKpi('Voltaram a comprar', pct(a.clientes ? a.recompradores / a.clientes : 0), num(a.recompradores) + ' clientes (qualquer produto)')}
+    ${appsKpi('Pós-funil no período', money(a.outros_fat_periodo), num(a.outros_qtd_periodo) + ' compras de outro produto em ' + dias + ' dias')}
+  </div>
+  <div style="display:flex;flex-direction:column;gap:14px;margin-top:18px">
+    ${uso}
+    <div class="apps-grade" style="margin-top:0">
+      <section class="card"><h3>Pós-funil por produto <span class="sub">depois de 30 min da 1ª compra</span></h3>
+        ${tabela(['Produto', 'Tipo', 'Compras', 'Clientes', 'Valor'],
+          d.pos_produtos.map((x) => `<tr><td class="l">${esc(x.produto || '')}</td><td>${tipo(x.mesmo)}</td><td>${num(x.qtd)}</td><td>${num(x.clientes)}</td><td>${money(x.fat)}</td></tr>`),
+          'Nenhuma compra depois da primeira, ainda.')}</section>
+      <section class="card"><h3>No funil <span class="sub">até 30 min depois da 1ª compra</span></h3>
+        ${tabela(['Produto', 'Compras', 'Valor'],
+          d.funil.map((x) => `<tr><td class="l">${esc(x.produto || '')}</td><td>${num(x.qtd)}</td><td>${money(x.fat)}</td></tr>`),
+          'Nenhum upsell separado (os order bumps entram no valor da 1ª compra).')}</section>
+      <section class="card"><h3>Pós-funil por mês</h3>
+        ${tabela(['Mês', 'Outro produto', 'Valor', 'Recompras', 'Valor'],
+          d.pos_meses.map((x) => `<tr><td class="l">${appsMes(x.mes)}</td><td>${num(x.outros_qtd)}</td><td>${money(x.outros_fat)}</td><td>${num(x.mesmo_qtd)}</td><td>${money(x.mesmo_fat)}</td></tr>`),
+          'Nada ainda.')}</section>
+      <section class="card"><h3>Clientes novos por mês</h3>
+        ${tabela(['Mês', 'Clientes'], d.entradas.map((x) => `<tr><td class="l">${appsMes(x.mes)}</td><td>${num(x.clientes)}</td></tr>`), 'Nenhuma venda do produto de entrada ainda.')}</section>
+    </div>
+    <section class="card"><h3>Compras depois da 1ª <span class="sub">${d.recentes.length >= 60 ? 'as 60 mais recentes' : num(d.recentes.length) + ' compras'}</span></h3>
+      ${tabela(['Produto', 'Tipo', 'Quando', 'Dias depois', 'Origem', 'Valor'],
+        d.recentes.map((x) => `<tr><td class="l">${esc(x.produto || '')}</td><td>${tipo(x.mesmo)}</td><td>${esc(new Date(x.data).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td>${String(x.dias).replace('.', ',')}</td><td>${esc(x.origem === 'app' ? 'de dentro do app' : x.origem || 'sem UTM')}</td><td>${money(x.valor)}</td></tr>`),
+        'Nenhuma compra depois da primeira, ainda.')}</section>
+  </div>`;
+  c.querySelectorAll('[data-dias]').forEach((b) => b.onclick = () => { location.hash = '#/apps?app=' + encodeURIComponent(id) + '&dias=' + b.dataset.dias; });
 }
