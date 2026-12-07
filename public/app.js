@@ -1360,7 +1360,8 @@ async function pageSettings(c) {
   $('#demoClear', c).onclick = async () => { await api('/api/demo/clear', { method: 'POST' }); await loadBasics(); toast('Dados de demonstração removidos.', 'ok'); };
 }
 
-boot();
+// so monta o painel depois que TODOS os arquivos de tela carregaram (senao a aba que carrega por ultimo some do menu)
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 
 /* ---------- olhinho nos campos de senha (mostrar/esconder) ---------- */
 (() => {
