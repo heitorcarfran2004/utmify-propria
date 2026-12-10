@@ -45,9 +45,41 @@ async function pageApps(c) {
     ${appsKpi('Recompra do mesmo produto', money(soma('mesmo_fat')), num(soma('mesmo_qtd')) + ' vezes o cliente comprou o produto de entrada de novo')}
     ${appsKpi('Compraram outro produto', pct(clientes ? compraramOutro / clientes : 0), num(compraramOutro) + ' clientes · ' + num(soma('upsells')) + ' upsells no funil')}
   </div>
-  <div class="apps-grade">${A.map(cartaoApp).join('')}</div>`;
+  ${appsComparar(A)}
+  <div class="apps-grade">${appsOrdenar(A).map(cartaoApp).join('')}</div>`;
   c.querySelectorAll('[data-dias]').forEach((b) => b.onclick = () => { location.hash = '#/apps?dias=' + b.dataset.dias; });
+  c.querySelectorAll('[data-ordem]').forEach((b) => b.onclick = () => { try { localStorage.setItem('apps-ordem', b.dataset.ordem); } catch (e) {} pageApps(c); });
+  c.querySelectorAll('[data-app-linha]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('a')) return; location.hash = '#/apps?app=' + tr.dataset.appLinha + '&dias=' + dias; });
   c.querySelectorAll('[data-app]').forEach((b) => b.onclick = (e) => { if (e.target.closest('a')) return; location.hash = '#/apps?app=' + b.dataset.app + '&dias=' + dias; });
+}
+
+// ordem dos apps (guardada no navegador): clientes, instalações ou pós-funil (valor de outro produto, desde sempre)
+const APPS_ORDENS = { clientes: ['Clientes', (a) => a.clientes], instalacoes: ['Instalações', (a) => a.instalacoes_total], pos: ['Pós-funil', (a) => a.outros_fat] };
+function appsOrdemAtual() { let o = ''; try { o = localStorage.getItem('apps-ordem') || ''; } catch (e) {} return APPS_ORDENS[o] ? o : 'clientes'; }
+function appsOrdenar(A) {
+  const f = APPS_ORDENS[appsOrdemAtual()][1];
+  return A.slice().sort((x, y) => f(y) - f(x) || y.clientes - x.clientes);
+}
+// tabela que compara os apps lado a lado; a coluna da ordem escolhida fica em destaque
+function appsComparar(A) {
+  const o = appsOrdemAtual(), L = appsOrdenar(A);
+  const max = (k) => Math.max(1, ...A.map((a) => a[k] || 0));
+  const barra = (v, k) => `<span class="app-barra"><i style="width:${Math.round(((v || 0) / max(k)) * 100)}%"></i></span>`;
+  const th = (id, rot) => `<th class="${id === o ? 'on' : ''}">${rot}</th>`;
+  const td = (id, txt, v, k) => `<td class="${id === o ? 'on' : ''}">${txt}${id === o ? barra(v, k) : ''}</td>`;
+  return `<section class="card" style="margin-top:18px">
+    <h3>Comparar apps <span class="sub">clique numa linha para abrir o app</span></h3>
+    <div class="row" style="gap:6px;margin:0 0 10px;flex-wrap:wrap"><span class="muted" style="font-size:12px;align-self:center">Ordenar por</span>
+      ${Object.entries(APPS_ORDENS).map(([id, [rot]]) => `<button class="btn sm ${id === o ? '' : 'ghost'}" data-ordem="${id}">${rot}</button>`).join('')}</div>
+    <div class="table-wrap"><table class="apps-comp"><thead><tr><th class="l">#</th><th class="l">App</th>${th('clientes', 'Clientes')}<th>LTV</th>${th('instalacoes', 'Instalações')}<th>Notificação ativa</th>${th('pos', 'Pós-funil')}<th>Vendas no app</th></tr></thead><tbody>
+    ${L.map((a, i) => `<tr data-app-linha="${esc(a.id)}" style="cursor:pointer"><td class="l muted">${i + 1}</td><td class="l"><b>${esc(a.nome)}</b></td>
+      ${td('clientes', num(a.clientes), a.clientes, 'clientes')}<td>${money(a.ltv)}</td>
+      ${td('instalacoes', num(a.instalacoes_total) + (a.clientes ? ` <span class="muted">${pct(a.instalacoes_total / a.clientes)}</span>` : ''), a.instalacoes_total, 'instalacoes_total')}
+      <td>${num(a.push_ativos)}</td>
+      ${td('pos', money(a.outros_fat) + ` <span class="muted">${num(a.outros_qtd)}</span>`, a.outros_fat, 'outros_fat')}
+      <td>${money(a.fat_app_total)} <span class="muted">${num(a.vendas_app_total)}</span></td></tr>`).join('')}
+    </tbody></table></div>
+  </section>`;
 }
 
 function cartaoApp(a) {
