@@ -314,13 +314,13 @@ route('GET', '/api/integrations', async (req, res, { user }) => {
   const rows = (await db.prepare('SELECT * FROM integrations WHERE user_id = ? ORDER BY id DESC').all(user.id))
     .map((r) => ({ ...r, url: `${base}/webhook/${r.token}`, platform_name: PLATFORMS[r.platform] || r.platform }));
   send(res, 200, { integrations: rows, platforms: PLATFORMS });
-});
+}, { token: true });
 route('POST', '/api/integrations', async (req, res, { user, body }) => {
   if (!PLATFORMS[body.platform]) throw new HttpError(400, 'Plataforma inválida.');
   await db.prepare('INSERT INTO integrations (user_id, platform, name, token, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(user.id, body.platform, String(body.name || PLATFORMS[body.platform]).trim(), randomToken(16), new Date().toISOString());
   send(res, 200, { ok: true });
-});
+}, { token: true });
 route('DELETE', '/api/integrations/:id', async (req, res, { user, params }) => {
   await db.prepare('DELETE FROM integrations WHERE user_id = ? AND id = ?').run(user.id, params.id);
   send(res, 200, { ok: true });
