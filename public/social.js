@@ -93,6 +93,7 @@ async function pageSocial(c) {
   <div class="sm-resumo section">
     <div><span>Seguidores somados</span><b>${smK(total)}</b></div>
     <div><span>Novos nos últimos 7 dias</span>${smSinal(g7)}</div>
+    <div><span>Vendas pelo Instagram (7 dias)</span><b>${num(d.vendas_bio_7d.qtd)} <small class="sm-fat">${money(d.vendas_bio_7d.fat)}</small></b><em>30 dias: ${num(d.vendas_bio_30d.qtd)} · ${money(d.vendas_bio_30d.fat)}</em></div>
     <div><span>Posts na fila</span><b>${num(prox.length)}</b></div>
     <div><span>Próximo post</span><b class="ell">${prox[0] ? `${SM_TIPO[prox[0].tipo]} · @${esc(prox[0].conta.username || '')}` : '—'}</b><em>${prox[0] ? smQuando(prox[0].quando) : ''}</em></div>
   </div>
@@ -120,6 +121,7 @@ function smCard(x) {
       ${x.aprovar ? `<span class="pill sm-pill-aprov" title="Posts esperando a sua aprovação">${x.aprovar} p/ aprovar</span>` : ''}
       ${x.problemas ? `<span class="pill warn" title="Posts com erro ou que passaram do horário">${x.problemas} alerta</span>` : ''}</div>
     <div class="sm-card-num"><div><b>${smK(x.seguidores)}</b><span>seguidores</span></div><div>${smSinal(x.ganho_7d)}<span>7 dias</span></div><div>${smSinal(x.ganho_30d)}<span>30 dias</span></div></div>
+    <div class="sm-card-bio"><span>Vendas pela bio · 7 dias</span><b>${num(x.vendas_bio_7d.qtd)}</b><em>${money(x.vendas_bio_7d.fat)}</em><span class="dim">30 dias: ${num(x.vendas_bio_30d.qtd)}</span></div>
     ${smSpark(x.serie, smCor(x))}
     <div class="sm-card-grid">${x.ultimos.length ? x.ultimos.map((m) => `<div class="sm-mini" style="background-image:url('${esc(m.thumb || '')}')">${m.tipo === 'reel' || m.tipo === 'video' ? `<i>${icon('play')}</i>` : ''}<span>${m.views != null ? icon('eye') + smK(m.views) : icon('heartz') + smK(m.likes)}</span></div>`).join('') : '<div class="sm-vazio">Ainda sem postagens orgânicas</div>'}</div>
     <div class="sm-card-prox">${p ? `<span class="sm-st ${SM_STATUS[p.status][1]}">${SM_STATUS[p.status][0]}</span><b class="ell">${SM_TIPO[p.tipo]}${p.titulo ? ': ' + esc(p.titulo) : ''}</b><em>${smQuando(p.quando)}</em>` : `<span class="dim">Nada agendado${x.ideias ? ` · ${x.ideias} ideia(s) na fila` : ''}</span>`}</div>
@@ -149,12 +151,16 @@ async function pageSocialConta(c, ig) {
     <div class="row"><a class="btn sm" href="https://instagram.com/${esc(k.username || '')}" target="_blank" rel="noopener">${icon('insta')} Abrir no Instagram</a><button class="btn sm" id="smSync1">${icon('sync')} Atualizar</button></div>
   </div>
   ${smAvisoToken(d.token)}
-  <div class="grid kpis section">
+  <div class="grid kpis sm-kpis5 section">
     <div class="card kpi"><div class="label">Seguidores</div><div class="value">${num(k.seguidores)}</div><div class="hint">seguindo ${num(k.seguindo)} · ${num(k.posts)} posts</div></div>
     <div class="card kpi"><div class="label">Novos em 7 dias</div><div class="value">${smSinal(d.ganho_7d)}</div><div class="hint">30 dias: ${d.ganho_30d == null ? '—' : (d.ganho_30d > 0 ? '+' : '') + num(d.ganho_30d)}</div></div>
     <div class="card kpi"><div class="label">Views médias dos Reels</div><div class="value">${smK(mediaViews)}</div><div class="hint">${k.insights ? `nos últimos ${viewsReels.length} vídeos` : 'pede o token com insights'}</div></div>
     <div class="card kpi"><div class="label">Engajamento</div><div class="value">${smPct(d.engajamento)}</div><div class="hint">interações ÷ seguidores, média dos últimos 9 posts</div></div>
+    <div class="card kpi"><div class="label">Vendas pela bio em 7 dias</div><div class="value">${num(d.vendas_bio_7d.qtd)}</div><div class="hint">${money(d.vendas_bio_7d.fat)} · 30 dias: ${num(d.vendas_bio_30d.qtd)} (${money(d.vendas_bio_30d.fat)})</div></div>
   </div>
+  <div class="card section"><h3>Vendas pela bio <span class="sub">últimos 30 dias · quem clicou no link da bio e comprou</span></h3>
+    ${d.vendas_bio.length ? `<div class="row sm-prods" style="margin-bottom:12px">${d.vendas_bio_itens.map((i) => `<span class="sm-chip">${esc(i.produto || i.item)} · ${num(i.qtd)} · ${money(i.fat)}</span>`).join('')}</div>
+    <div class="table-wrap"><table><thead><tr><th>Quando</th><th>Produto</th><th>Link da bio</th><th style="text-align:right">Valor</th></tr></thead><tbody>${d.vendas_bio.map((v) => `<tr><td>${smQuando(v.data)}</td><td>${esc(v.produto)}</td><td class="dim">${esc(v.item)}</td><td style="text-align:right">${money(v.valor)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="dim">Nenhuma venda pelo link da bio nos últimos 30 dias.</div>'}</div>
   <div class="card section"><h3>Seguidores <span class="sub">${d.serie.length ? 'desde ' + new Date(d.serie[0].date + 'T12:00').toLocaleDateString('pt-BR') : ''}</span></h3>${smGrafico(d.serie, cor)}</div>
 
   ${fila.some((f) => f.status === 'aprovacao') ? `<div class="card section sm-aprov-banner"><div><b>${fila.filter((f) => f.status === 'aprovacao').length} post(s) esperando a sua aprovação</b><span>Veja a prévia abaixo. <b>Aprovar</b> = sai no horário marcado (ou na hora, se o horário já passou). <b>Reprovar</b> = não sai, e o Marketeiro lê o motivo para acertar nos próximos.</span></div></div>` : ''}
