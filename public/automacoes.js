@@ -118,6 +118,7 @@ function auCard(a) {
     ${a.testadores?.length ? `<div class="au-sub"><b class="sm-down">Modo teste:</b> só ${a.testadores.map((x) => '@' + esc(x)).join(', ')} recebem</div>` : ''}
     <div class="au-sub">Últimos 30 dias ${a.faturamento ? `· <b>${money(a.faturamento)}</b> em vendas pelo direct` : ''}${a.atencao ? ` · <b class="sm-down">${a.atencao} conversa(s) pedem você</b>` : ''}${a.erros ? ` · <span class="sm-down">${a.erros} erro(s)</span>` : ''}</div>
     ${auFunil(a.funil)}
+    ${a.ia_gasto?.respostas ? `<div class="au-sub">IA (${esc(a.ia_modelo)}): ${num(a.ia_gasto.respostas)} resposta(s) em ${num(a.ia_gasto.conversas)} conversa(s) · ${num(a.ia_gasto.in + a.ia_gasto.cache_lida + a.ia_gasto.cache_criada)} tokens lidos (${num(a.ia_gasto.cache_lida)} do cache) e ${num(a.ia_gasto.out)} escritos · custo estimado US$ ${a.ia_gasto.usd.toFixed(4)} (US$ ${a.ia_gasto.usd_conversa.toFixed(4)} por conversa, ~US$ ${a.ia_gasto.usd_mes.toFixed(2)}/mês neste ritmo)</div>` : ''}
     ${a.recuperador ? `<div class="au-sub">Última varredura dos comentários: ${auQuando(a.recuperador.em)} · ${num(a.recuperador.posts || 0)} post(s), ${num(a.recuperador.novos || 0)} comentário(s) novo(s), ${num(a.recuperador.dms || 0)} DM(s)${a.recuperador.erros ? `, <span class="sm-down">${a.recuperador.erros} erro(s)</span>` : ''}</div>` : ''}
     <div class="row"><button class="btn sm" data-editar>${icon('lapis')} Editar</button><button class="btn sm" data-conversas>${icon('chat')} Conversas</button><button class="btn sm" data-testar>${icon('play')} Testar</button>${a.ativo ? `<button class="btn sm" data-recuperar title="Varre os comentários dos últimos 7 dias e atende quem comentou a palavra e ainda não recebeu">${icon('sync')} Processar comentários pendentes</button>` : ''}${a.ativo ? '' : `<button class="btn sm ghost danger" data-apagar>${icon('xis')} Apagar</button>`}</div>
   </div>`;
@@ -133,7 +134,7 @@ const auProdHtml = (p = {}) => `<div class="au-prod">
 async function auEditor(a, d) {
   const novo = !a;
   const P = d.padrao;
-  const v = a || { nome: 'Comentou, recebeu', palavras: P.palavras, respostas: P.respostas, dm1_texto: P.dm1_texto, dm1_botao: P.dm1_botao, dm2_texto: P.dm2_texto, dm2_botao: P.dm2_botao, acomp_texto: P.acomp_texto, posts_modo: 'apos', so_reels: true, acomp_ativo: true, acomp_horas: 2, ia_ativa: true, ia_max: 6, produtos: [], por_post: {}, url: '' };
+  const v = a || { nome: 'Comentou, recebeu', palavras: P.palavras, respostas: P.respostas, dm1_texto: P.dm1_texto, dm1_botao: P.dm1_botao, dm2_texto: P.dm2_texto, dm2_botao: P.dm2_botao, acomp_texto: P.acomp_texto, posts_modo: 'apos', so_reels: true, acomp_ativo: true, acomp_horas: 2, ia_ativa: true, ia_max: 6, ia_modelo: P.ia_modelo, ia_manual: P.ia_manual, produtos: [], por_post: {}, url: '' };
   const contas = d.contas;
   const bg = modal(novo ? 'Nova automação' : 'Editar automação', `
     ${novo ? `<div class="field"><label>Perfil</label><select class="input" id="auIg">${contas.map((k) => `<option value="${esc(k.ig_id)}">@${esc(k.username || '')}</option>`).join('')}</select></div>` : ''}
@@ -153,7 +154,9 @@ async function auEditor(a, d) {
     <div class="row"><label class="row" style="gap:8px"><input type="checkbox" id="auAc" ${v.acomp_ativo ? 'checked' : ''}> Acompanhamento</label><input class="input" id="auAcH" type="number" step="0.5" min="0.25" max="23" value="${v.acomp_horas}" style="max-width:90px"><small class="dim">horas depois do link, se a pessoa não respondeu (só dentro das 24 h)</small></div>
     <div class="field section"><textarea class="input" id="auAcT" rows="2">${esc(v.acomp_texto || '')}</textarea></div>
     <div class="row"><label class="row" style="gap:8px"><input type="checkbox" id="auIa" ${v.ia_ativa ? 'checked' : ''}> IA responde no direct</label><input class="input" id="auIaMax" type="number" min="0" max="30" value="${v.ia_max}" style="max-width:80px"><small class="dim">respostas no máximo por conversa (depois chama você)</small></div>
-    <div class="field section"><label>Contexto para a IA (preço, garantia, entrega, o que não prometer)</label><textarea class="input" id="auIaCtx" rows="5">${esc(v.ia_contexto || '')}</textarea></div>
+    <div class="field section"><label>Modelo da IA</label><select class="input" id="auIaMod" data-nativo>${(P.modelos || []).map((m) => `<option value="${esc(m.id)}" ${(v.ia_modelo || P.ia_modelo) === m.id ? 'selected' : ''}>${esc(m.rotulo)}</option>`).join('')}</select></div>
+    <div class="field"><label>Informações gerais para a IA (preço, garantia, entrega, o que não prometer)</label><textarea class="input" id="auIaCtx" rows="5">${esc(v.ia_contexto || '')}</textarea></div>
+    <div class="field"><label>Manual do vendedor (objeções, argumentos, fechamento)</label><textarea class="input" id="auIaMan" rows="9">${esc(v.ia_manual || P.ia_manual || '')}</textarea><small>A IA só usa fatos daqui, das informações gerais e do texto de cada produto. Gatilhos só verdadeiros: nada de prazo, estoque, desconto ou depoimento inventado.</small></div>
   `, {
     wide: true, okText: novo ? 'Criar (desligada)' : 'Salvar',
     onOk: async (m) => {
@@ -165,7 +168,7 @@ async function auEditor(a, d) {
         nome: $('#auNome', m).value, palavras: $('#auPal', m).value, posts_modo: $('#auModo', m).value, so_reels: $('#auReels', m).checked,
         respostas: $('#auResp', m).value, dm1_texto: $('#auDm1', m).value, dm1_botao: $('#auB1', m).value, dm2_texto: $('#auDm2', m).value, dm2_botao: $('#auB2', m).value,
         url: $('#auUrl', m).value.trim(), produtos: prods, acomp_ativo: $('#auAc', m).checked, acomp_horas: $('#auAcH', m).value, acomp_texto: $('#auAcT', m).value,
-        ia_ativa: $('#auIa', m).checked, ia_max: $('#auIaMax', m).value, ia_contexto: $('#auIaCtx', m).value,
+        ia_ativa: $('#auIa', m).checked, ia_max: $('#auIaMax', m).value, ia_contexto: $('#auIaCtx', m).value, ia_modelo: $('#auIaMod', m).value, ia_manual: $('#auIaMan', m).value,
       };
       if ($('#auSlug', m).value.trim()) body.slug = $('#auSlug', m).value.trim();
       if (!novo) { body.por_post = por; body.testadores = $('#auTeste', m).value; }
@@ -225,6 +228,6 @@ function auTeste(a) {
   $('#tPostB', bg).onclick = (e) => vai(e.target, { media_id: $('#tPost', bg).value.trim() }, (r) => ($('#tPostR', bg).innerHTML = r.post.vale ? `<b class="sm-up">vale</b> → ${esc(r.post.produto)} · <span class="ell">${esc(r.post.url)}</span>` : '<b class="sm-down">fora da regra deste post</b>'));
   $('#tPergB', bg).onclick = (e) => vai(e.target, { pergunta: $('#tPerg', bg).value, produto: $('#tProd', bg).value }, (r) => {
     const el = $('#tPergR', bg); el.style.display = 'block';
-    el.innerHTML = r.ia?.erro ? esc(r.ia.erro) : r.ia ? `${esc(r.ia.texto || '(sem texto)')}<small>${r.ia.mandar_link ? 'manda o botão do link' : 'sem link'}${r.ia.chamar_humano ? ' · chama você' : ''} · ${esc(r.ia.provedor || '')}</small>` : 'Sem resposta.';
+    el.innerHTML = r.ia?.erro ? esc(r.ia.erro) : r.ia ? `${esc(r.ia.texto || '(sem texto)')}<small>${r.ia.mandar_link ? 'manda o botão do link' : 'sem link'}${r.ia.chamar_humano ? ' · chama você' : ''}${r.ia.recusou ? ' · contou como recusa' : ''} · ${esc(r.ia.modelo || r.ia.provedor || '')}${r.ia.custo_usd != null ? ` · US$ ${r.ia.custo_usd.toFixed(5)} (${num(r.ia.uso?.cache_lida || 0)} tokens do cache)` : ''}</small>` : 'Sem resposta.';
   });
 }

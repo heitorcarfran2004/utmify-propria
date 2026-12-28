@@ -257,3 +257,5 @@ create table if not exists tracker.ig_eventos (
   automacao_id bigint, conversa_id bigint, media_id text, tipo text not null, detalhe text, created_at text not null
 );
 create index if not exists idx_ig_eventos on tracker.ig_eventos(user_id, automacao_id, tipo);
+alter table tracker.ig_automacoes add column if not exists ia_modelo text;  -- IA vendedora: claude-sonnet-5-5 (padrao) ou claude-haiku-5-5
+alter table tracker.ig_automacoes add column if not exists ia_manual text;  -- manual do vendedor (objecoes e argumentos)
