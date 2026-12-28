@@ -259,3 +259,4 @@ create table if not exists tracker.ig_eventos (
 create index if not exists idx_ig_eventos on tracker.ig_eventos(user_id, automacao_id, tipo);
 alter table tracker.ig_automacoes add column if not exists ia_modelo text;  -- IA vendedora: claude-sonnet-5-5 (padrao) ou claude-haiku-5-5
 alter table tracker.ig_automacoes add column if not exists ia_manual text;  -- manual do vendedor (objecoes e argumentos)
+alter table tracker.ig_automacoes add column if not exists link_direto bigint not null default 0;  -- 1a DM ja com o botao do link (sem depender do clique no botao postback)

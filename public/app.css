@@ -1034,3 +1034,6 @@ select.sel-oculto { display: none !important; }
 .au-msg small { display: block; color: var(--dim); font-size: 11px; margin-bottom: 2px; }
 #tPergR small { margin: 6px 0 0; }
 @media (max-width: 700px) { .au-lista { grid-template-columns: 1fr; } .au-copy span { width: 110px; } .au-et { grid-template-columns: 100px 1fr 40px 34px; } }
+
+.au-alerta{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.10);font-size:13px;line-height:1.45}
+.au-alerta b{display:flex;align-items:center;gap:6px;color:#f87171;margin-bottom:4px}

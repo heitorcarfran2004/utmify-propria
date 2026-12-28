@@ -97,11 +97,13 @@ function auStatus(st) {
   </div>`;
 }
 
-function auFunil(f) {
-  const max = Math.max(1, ...AU_ETAPAS.map(([k]) => f[k] || 0));
-  return `<div class="au-funil">${AU_ETAPAS.map(([k, nome], i) => {
+function auFunil(f, direto) {
+  // link direto: a 1a DM ja leva o link, entao nao tem a etapa "tocaram no botao"
+  const ets = direto ? AU_ETAPAS.filter(([k]) => k !== 'botao') : AU_ETAPAS;
+  const max = Math.max(1, ...ets.map(([k]) => f[k] || 0));
+  return `<div class="au-funil">${ets.map(([k, nome], i) => {
     const v = f[k] || 0;
-    const ant = i ? f[AU_ETAPAS[i - 1][0]] || 0 : null;
+    const ant = i ? f[ets[i - 1][0]] || 0 : null;
     const pct = ant ? Math.round((v / ant) * 100) + '%' : '';
     return `<div class="au-et"><span>${nome}</span><div class="au-barra"><i style="width:${Math.max(2, (v / max) * 100)}%"></i></div><b>${num(v)}</b><em>${i && k !== 'resposta' ? pct : ''}</em></div>`;
   }).join('')}</div>`;
@@ -114,10 +116,11 @@ function auCard(a) {
       <div style="flex:1;min-width:0"><b>${esc(a.nome)}</b><div class="dim">@${esc(k.username || '')} · ${AU_MODO[a.posts_modo] || a.posts_modo}${a.desde && a.posts_modo === 'apos' ? ' desde ' + auQuando(a.desde) : ''}</div></div>
       <label class="switch" title="${a.ativo ? 'Ligada' : 'Desligada'}"><input type="checkbox" data-liga ${a.ativo ? 'checked' : ''}><span></span></label>
     </div>
-    <div class="row au-chips">${a.palavras.map((p) => `<span class="sm-chip">${esc(p)}</span>`).join('')}<span class="dim">· ${a.produtos.length} produto(s) · IA ${a.ia_ativa ? 'ligada' : 'desligada'} · acompanhamento ${a.acomp_ativo ? `em ${String(a.acomp_horas).replace('.', ',')} h` : 'desligado'}</span></div>
+    <div class="row au-chips">${a.palavras.map((p) => `<span class="sm-chip">${esc(p)}</span>`).join('')}<span class="dim">· ${a.link_direto ? '<b>link direto na 1ª DM</b> · ' : ''}${a.produtos.length} produto(s) · IA ${a.ia_ativa ? 'ligada' : 'desligada'} · acompanhamento ${a.acomp_ativo ? `em ${String(a.acomp_horas).replace('.', ',')} h` : 'desligado'}</span></div>
+    ${k.alerta_mensagens ? `<div class="au-alerta"><b>${icon('xis')} Mensagens e cliques do direct não estão chegando (Acesso Avançado pendente)</b><div>${num(k.alerta_mensagens.dms)} DM(s) enviada(s) desde ${auQuando(k.alerta_mensagens.desde)} e nenhuma mensagem nem clique de botão chegou da Meta depois disso${k.alerta_mensagens.ultima_mensagem ? ` (a última foi ${auQuando(k.alerta_mensagens.ultima_mensagem)})` : ''}. Os comentários chegam, mas sem o Acesso Avançado de <code>instagram_manage_messages</code> a Meta só entrega o direct de quem tem função no app. Enquanto isso, use o <b>link direto</b> (a 1ª DM já vai com o botão do link) e peça o Acesso Avançado na Análise do App.</div></div>` : ''}
     ${a.testadores?.length ? `<div class="au-sub"><b class="sm-down">Modo teste:</b> só ${a.testadores.map((x) => '@' + esc(x)).join(', ')} recebem</div>` : ''}
     <div class="au-sub">Últimos 30 dias ${a.faturamento ? `· <b>${money(a.faturamento)}</b> em vendas pelo direct` : ''}${a.atencao ? ` · <b class="sm-down">${a.atencao} conversa(s) pedem você</b>` : ''}${a.erros ? ` · <span class="sm-down">${a.erros} erro(s)</span>` : ''}</div>
-    ${auFunil(a.funil)}
+    ${auFunil(a.funil, a.link_direto)}
     ${a.ia_gasto?.respostas ? `<div class="au-sub">IA (${esc(a.ia_modelo)}): ${num(a.ia_gasto.respostas)} resposta(s) em ${num(a.ia_gasto.conversas)} conversa(s) · ${num(a.ia_gasto.in + a.ia_gasto.cache_lida + a.ia_gasto.cache_criada)} tokens lidos (${num(a.ia_gasto.cache_lida)} do cache) e ${num(a.ia_gasto.out)} escritos · custo estimado US$ ${a.ia_gasto.usd.toFixed(4)} (US$ ${a.ia_gasto.usd_conversa.toFixed(4)} por conversa, ~US$ ${a.ia_gasto.usd_mes.toFixed(2)}/mês neste ritmo)</div>` : ''}
     ${k.ignoradas?.total ? `<div class="au-sub" title="${esc(Object.entries(k.ignoradas.motivos).map(([m, n]) => `${n} · ${m}`).join('\n'))}">${num(k.ignoradas.total)} mensagem(ns) do direct ignorada(s) pelo robô (não eram leads do comentário, já estavam com você ou passaram das 24 h): nenhuma chamou a IA, custo zero.</div>` : ''}
     ${a.recuperador ? `<div class="au-sub">Última varredura dos comentários: ${auQuando(a.recuperador.em)} · ${num(a.recuperador.posts || 0)} post(s), ${num(a.recuperador.novos || 0)} comentário(s) novo(s), ${num(a.recuperador.dms || 0)} DM(s)${a.recuperador.erros ? `, <span class="sm-down">${a.recuperador.erros} erro(s)</span>` : ''}</div>` : ''}
@@ -135,7 +138,7 @@ const auProdHtml = (p = {}) => `<div class="au-prod">
 async function auEditor(a, d) {
   const novo = !a;
   const P = d.padrao;
-  const v = a || { nome: 'Comentou, recebeu', palavras: P.palavras, respostas: P.respostas, dm1_texto: P.dm1_texto, dm1_botao: P.dm1_botao, dm2_texto: P.dm2_texto, dm2_botao: P.dm2_botao, acomp_texto: P.acomp_texto, posts_modo: 'apos', so_reels: true, acomp_ativo: true, acomp_horas: 2, ia_ativa: true, ia_max: 6, ia_modelo: P.ia_modelo, ia_manual: P.ia_manual, produtos: [], por_post: {}, url: '' };
+  const v = a || { nome: 'Comentou, recebeu', palavras: P.palavras, respostas: P.respostas, dm1_texto: P.dm1_texto, dm1_botao: P.dm1_botao, dm2_texto: P.dm2_texto, dm2_botao: P.dm2_botao, acomp_texto: P.acomp_texto, link_direto: true, posts_modo: 'apos', so_reels: true, acomp_ativo: true, acomp_horas: 2, ia_ativa: true, ia_max: 6, ia_modelo: P.ia_modelo, ia_manual: P.ia_manual, produtos: [], por_post: {}, url: '' };
   const contas = d.contas;
   const bg = modal(novo ? 'Nova automação' : 'Editar automação', `
     ${novo ? `<div class="field"><label>Perfil</label><select class="input" id="auIg">${contas.map((k) => `<option value="${esc(k.ig_id)}">@${esc(k.username || '')}</option>`).join('')}</select></div>` : ''}
@@ -145,9 +148,10 @@ async function auEditor(a, d) {
     <div class="row"><div class="field" style="flex:2"><label>Em quais posts</label><select class="input" id="auModo">${Object.entries(AU_MODO).map(([k, t]) => `<option value="${k}" ${v.posts_modo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="field" style="flex:1"><label>&nbsp;</label><label class="row" style="gap:8px"><input type="checkbox" id="auReels" ${v.so_reels ? 'checked' : ''}> só Reels</label></div></div>
     <div class="field"><label>Respostas públicas no comentário (uma por linha, sorteia)</label><textarea class="input" id="auResp" rows="4">${esc(v.respostas.join('\n'))}</textarea></div>
-    <div class="field"><label>1ª DM (resposta privada ao comentário) · use {produto}</label><textarea class="input" id="auDm1" rows="3">${esc(v.dm1_texto || '')}</textarea>
+    <div class="field"><label class="row" style="gap:8px"><input type="checkbox" id="auDireto" ${v.link_direto ? 'checked' : ''}> <b>Link direto:</b> a 1ª DM já vai com o botão do link (texto e botão da 2ª DM)</label><small>Ligado, a pessoa recebe o link na resposta privada, sem precisar tocar em "Quero ver". Use enquanto o app não tem Acesso Avançado (sem ele, o toque no botão e as respostas no direct não chegam). Desligado: 1ª DM com botão, e o link vai quando a pessoa toca (isso abre a janela de 24 h para o acompanhamento).</small></div>
+    <div class="field"><label>1ª DM (resposta privada ao comentário) · use {produto} · <span class="dim">não usada no link direto</span></label><textarea class="input" id="auDm1" rows="3">${esc(v.dm1_texto || '')}</textarea>
       <div class="row"><input class="input" id="auB1" maxlength="20" value="${esc(v.dm1_botao || '')}" style="max-width:220px"><small>texto do botão (até 20 letras). O toque abre a janela de 24 h.</small></div></div>
-    <div class="field"><label>2ª DM (com o link) · use {produto}</label><textarea class="input" id="auDm2" rows="3">${esc(v.dm2_texto || '')}</textarea>
+    <div class="field"><label>2ª DM (com o link) · use {produto} · <span class="dim">no link direto, é a 1ª DM</span></label><textarea class="input" id="auDm2" rows="3">${esc(v.dm2_texto || '')}</textarea>
       <div class="row"><input class="input" id="auB2" maxlength="20" value="${esc(v.dm2_botao || '')}" style="max-width:220px"><small>texto do botão do link</small></div></div>
     <div class="field"><label>Link padrão (quando o post não bate com nenhum produto)</label><input class="input" id="auUrl" value="${esc(v.url || '')}" placeholder="https://"></div>
     <div class="field"><label>Produtos (o produto de cada Reel sai pela legenda ou pela escolha abaixo)</label><div id="auProds">${v.produtos.map(auProdHtml).join('')}</div><button class="btn sm" id="auMaisProd">${icon('plus')} Produto</button></div>
@@ -167,7 +171,7 @@ async function auEditor(a, d) {
       $$('[data-post]', m).forEach((s) => { if (s.value !== 'auto') por[s.dataset.post] = s.value; });
       const body = {
         nome: $('#auNome', m).value, palavras: $('#auPal', m).value, posts_modo: $('#auModo', m).value, so_reels: $('#auReels', m).checked,
-        respostas: $('#auResp', m).value, dm1_texto: $('#auDm1', m).value, dm1_botao: $('#auB1', m).value, dm2_texto: $('#auDm2', m).value, dm2_botao: $('#auB2', m).value,
+        respostas: $('#auResp', m).value, dm1_texto: $('#auDm1', m).value, dm1_botao: $('#auB1', m).value, dm2_texto: $('#auDm2', m).value, dm2_botao: $('#auB2', m).value, link_direto: $('#auDireto', m).checked,
         url: $('#auUrl', m).value.trim(), produtos: prods, acomp_ativo: $('#auAc', m).checked, acomp_horas: $('#auAcH', m).value, acomp_texto: $('#auAcT', m).value,
         ia_ativa: $('#auIa', m).checked, ia_max: $('#auIaMax', m).value, ia_contexto: $('#auIaCtx', m).value, ia_modelo: $('#auIaMod', m).value, ia_manual: $('#auIaMan', m).value,
       };
