@@ -507,7 +507,7 @@ route('POST', '/api/ig/inscrever', async (req, res, { user, body }) => send(res,
 route('POST', '/api/ig/auto', async (req, res, { user, body }) => send(res, 200, await igauto.criarAuto(user.id, body)), { token: true });
 route('PUT', '/api/ig/auto/:id', async (req, res, { user, params, body }) => send(res, 200, await igauto.editarAuto(user.id, Number(params.id), body)), { token: true });
 route('POST', '/api/ig/auto/:id/ligar', async (req, res, { user, params, body }) => send(res, 200, await igauto.ligarAuto(user.id, Number(params.id), body.ativo !== false, await baseUrl(req, user.id))), { token: true });
-route('POST', '/api/ig/auto/:id/recuperar', async (req, res, { user, params }) => send(res, 200, await igauto.recuperar(user.id, Number(params.id))), { token: true });
+route('POST', '/api/ig/auto/:id/recuperar', async (req, res, { user, params, body }) => send(res, 200, await igauto.recuperar(user.id, Number(params.id), { simular: !!body.simular, ignorarDesde: !!body.ignorar_desde })), { token: true });
 route('DELETE', '/api/ig/auto/:id', async (req, res, { user, params }) => send(res, 200, await igauto.apagarAuto(user.id, Number(params.id))), { token: true });
 route('GET', '/api/ig/auto/:id/conversas', async (req, res, { user, params, query }) => send(res, 200, await igauto.conversas(user.id, Number(params.id), { filtro: query.get('filtro') || 'todas' })), { token: true });
 route('GET', '/api/ig/auto/:id/posts', async (req, res, { user, params, query }) => {

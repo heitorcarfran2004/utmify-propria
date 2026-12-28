@@ -115,6 +115,7 @@ function auCard(a) {
       <label class="switch" title="${a.ativo ? 'Ligada' : 'Desligada'}"><input type="checkbox" data-liga ${a.ativo ? 'checked' : ''}><span></span></label>
     </div>
     <div class="row au-chips">${a.palavras.map((p) => `<span class="sm-chip">${esc(p)}</span>`).join('')}<span class="dim">· ${a.produtos.length} produto(s) · IA ${a.ia_ativa ? 'ligada' : 'desligada'} · acompanhamento ${a.acomp_ativo ? `em ${String(a.acomp_horas).replace('.', ',')} h` : 'desligado'}</span></div>
+    ${a.testadores?.length ? `<div class="au-sub"><b class="sm-down">Modo teste:</b> só ${a.testadores.map((x) => '@' + esc(x)).join(', ')} recebem</div>` : ''}
     <div class="au-sub">Últimos 30 dias ${a.faturamento ? `· <b>${money(a.faturamento)}</b> em vendas pelo direct` : ''}${a.atencao ? ` · <b class="sm-down">${a.atencao} conversa(s) pedem você</b>` : ''}${a.erros ? ` · <span class="sm-down">${a.erros} erro(s)</span>` : ''}</div>
     ${auFunil(a.funil)}
     ${a.recuperador ? `<div class="au-sub">Última varredura dos comentários: ${auQuando(a.recuperador.em)} · ${num(a.recuperador.posts || 0)} post(s), ${num(a.recuperador.novos || 0)} comentário(s) novo(s), ${num(a.recuperador.dms || 0)} DM(s)${a.recuperador.erros ? `, <span class="sm-down">${a.recuperador.erros} erro(s)</span>` : ''}</div>` : ''}
@@ -137,6 +138,7 @@ async function auEditor(a, d) {
   const bg = modal(novo ? 'Nova automação' : 'Editar automação', `
     ${novo ? `<div class="field"><label>Perfil</label><select class="input" id="auIg">${contas.map((k) => `<option value="${esc(k.ig_id)}">@${esc(k.username || '')}</option>`).join('')}</select></div>` : ''}
     <div class="row"><div class="field" style="flex:2"><label>Nome</label><input class="input" id="auNome" value="${esc(v.nome)}"></div><div class="field" style="flex:1"><label>Código na UTM</label><input class="input" id="auSlug" value="${esc(v.slug || '')}" placeholder="automático"></div></div>
+    ${novo ? '' : `<div class="field"><label>Modo teste: só estes @ recebem (vazio = todo mundo)</label><input class="input" id="auTeste" value="${esc((v.testadores || []).map((x) => '@' + x).join(', '))}" placeholder="@seu.perfil.pessoal"><small>Com a lista preenchida, os outros comentários ficam na fila e são atendidos quando você esvaziar a lista (até 7 dias depois do comentário).</small></div>`}
     <div class="field"><label>Palavras-chave (vírgula)</label><input class="input" id="auPal" value="${esc(v.palavras.join(', '))}"><small>Sem diferença de maiúscula, acento ou emoji: "eu quero", "EU QUEROOO", "Quero!" valem. "não quero" não vale.</small></div>
     <div class="row"><div class="field" style="flex:2"><label>Em quais posts</label><select class="input" id="auModo">${Object.entries(AU_MODO).map(([k, t]) => `<option value="${k}" ${v.posts_modo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="field" style="flex:1"><label>&nbsp;</label><label class="row" style="gap:8px"><input type="checkbox" id="auReels" ${v.so_reels ? 'checked' : ''}> só Reels</label></div></div>
@@ -166,7 +168,7 @@ async function auEditor(a, d) {
         ia_ativa: $('#auIa', m).checked, ia_max: $('#auIaMax', m).value, ia_contexto: $('#auIaCtx', m).value,
       };
       if ($('#auSlug', m).value.trim()) body.slug = $('#auSlug', m).value.trim();
-      if (!novo) body.por_post = por;
+      if (!novo) { body.por_post = por; body.testadores = $('#auTeste', m).value; }
       if (novo) { body.ig_id = $('#auIg', m).value; await api('/api/ig/auto', { body }); } else await api('/api/ig/auto/' + a.id, { method: 'PUT', body });
       toast(novo ? 'Automação criada (desligada)' : 'Salvo', 'ok');
       route();
