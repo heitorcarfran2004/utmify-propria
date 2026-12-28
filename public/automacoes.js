@@ -12,7 +12,7 @@ Object.assign(I, {
 Object.assign(PAGES, { automacoes: { title: 'Automações', icon: 'robo', render: pageAutomacoes } });
 
 const AU_ETAPAS = [['comentario', 'Comentaram'], ['dm', 'Receberam a DM'], ['botao', 'Tocaram no botão'], ['link', 'Receberam o link'], ['clique', 'Clicaram'], ['resposta', 'Responderam'], ['venda', 'Vendas']];
-const AU_ETAPA_CONV = { dm1: 'DM enviada', link: 'Link enviado', acomp: 'Acompanhamento', conversa: 'Conversando', humano: 'Com você' };
+const AU_ETAPA_CONV = { dm1: 'DM enviada', link: 'Link enviado', acomp: 'Acompanhamento', conversa: 'Conversando', humano: 'Com você', existente: 'Já conversava (você)' };
 const AU_MODO = { apos: 'Reels novos (a partir de quando ligar)', todos: 'Todos os posts', escolhidos: 'Só os posts escolhidos' };
 const auQuando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 const auCopia = (rot, val) => `<div class="au-copy"><span>${esc(rot)}</span><code>${esc(val)}</code><button class="btn sm" data-copia="${esc(val)}">${icon('copia')} Copiar</button></div>`;
@@ -119,6 +119,7 @@ function auCard(a) {
     <div class="au-sub">Últimos 30 dias ${a.faturamento ? `· <b>${money(a.faturamento)}</b> em vendas pelo direct` : ''}${a.atencao ? ` · <b class="sm-down">${a.atencao} conversa(s) pedem você</b>` : ''}${a.erros ? ` · <span class="sm-down">${a.erros} erro(s)</span>` : ''}</div>
     ${auFunil(a.funil)}
     ${a.ia_gasto?.respostas ? `<div class="au-sub">IA (${esc(a.ia_modelo)}): ${num(a.ia_gasto.respostas)} resposta(s) em ${num(a.ia_gasto.conversas)} conversa(s) · ${num(a.ia_gasto.in + a.ia_gasto.cache_lida + a.ia_gasto.cache_criada)} tokens lidos (${num(a.ia_gasto.cache_lida)} do cache) e ${num(a.ia_gasto.out)} escritos · custo estimado US$ ${a.ia_gasto.usd.toFixed(4)} (US$ ${a.ia_gasto.usd_conversa.toFixed(4)} por conversa, ~US$ ${a.ia_gasto.usd_mes.toFixed(2)}/mês neste ritmo)</div>` : ''}
+    ${k.ignoradas?.total ? `<div class="au-sub" title="${esc(Object.entries(k.ignoradas.motivos).map(([m, n]) => `${n} · ${m}`).join('\n'))}">${num(k.ignoradas.total)} mensagem(ns) do direct ignorada(s) pelo robô (não eram leads do comentário, já estavam com você ou passaram das 24 h): nenhuma chamou a IA, custo zero.</div>` : ''}
     ${a.recuperador ? `<div class="au-sub">Última varredura dos comentários: ${auQuando(a.recuperador.em)} · ${num(a.recuperador.posts || 0)} post(s), ${num(a.recuperador.novos || 0)} comentário(s) novo(s), ${num(a.recuperador.dms || 0)} DM(s)${a.recuperador.erros ? `, <span class="sm-down">${a.recuperador.erros} erro(s)</span>` : ''}</div>` : ''}
     <div class="row"><button class="btn sm" data-editar>${icon('lapis')} Editar</button><button class="btn sm" data-conversas>${icon('chat')} Conversas</button><button class="btn sm" data-testar>${icon('play')} Testar</button>${a.ativo ? `<button class="btn sm" data-recuperar title="Varre os comentários dos últimos 7 dias e atende quem comentou a palavra e ainda não recebeu">${icon('sync')} Processar comentários pendentes</button>` : ''}${a.ativo ? '' : `<button class="btn sm ghost danger" data-apagar>${icon('xis')} Apagar</button>`}</div>
   </div>`;
