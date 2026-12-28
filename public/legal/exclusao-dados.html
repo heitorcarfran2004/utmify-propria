@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exclusão de dados · Marketeiro</title>
+<link rel="stylesheet" href="/legal/legal.css">
+</head>
+<body>
+<main>
+<h1>Exclusão de dados</h1>
+<p class="sub">App <b>Marketeiro</b> (automação de comentários e mensagens do Instagram)</p>
+<div class="codigo" id="codigo" hidden></div>
+
+<h2>Como pedir para apagar os seus dados</h2>
+<ol>
+<li>Abra o Instagram e entre no direct do perfil que te atendeu (por exemplo, <b>@arqviva.projetos</b>).</li>
+<li>Mande a mensagem: <b>"apagar meus dados"</b>.</li>
+<li>Em até 30 dias apagamos os seus comentários registrados, as mensagens trocadas com o perfil e o histórico de cliques ligados a você, e paramos de te mandar mensagens automáticas. Confirmamos pelo próprio direct.</li>
+</ol>
+
+<h2>O que é apagado</h2>
+<ul>
+<li>O identificador da sua conversa com o perfil e o seu nome de usuário;</li>
+<li>O texto dos seus comentários e das mensagens trocadas com o perfil;</li>
+<li>O registro de cliques nos links que enviamos.</li>
+</ul>
+<p>Os registros de compra, se houver, ficam com a plataforma de pagamento pelo prazo que a lei exige.</p>
+
+<h2>Pelo Facebook</h2>
+<p>Você também pode remover o app em <b>Configurações do Facebook → Aplicativos e sites</b>. Quando a Meta nos avisa, apagamos os dados ligados a você e geramos um código de confirmação, que aparece nesta página.</p>
+
+<p class="pe"><a href="/privacidade">Política de Privacidade</a> · <a href="/termos">Termos de Serviço</a></p>
+</main>
+<script>
+  var c = new URLSearchParams(location.search).get('codigo');
+  if (c && /^[\w-]{4,40}$/.test(c)) { var el = document.getElementById('codigo'); el.textContent = 'Pedido de exclusão recebido. Código de confirmação: ' + c; el.hidden = false; }
+</script>
+</body>
+</html>

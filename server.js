@@ -452,6 +452,14 @@ route('GET', '/api/utmify/compare', async (req, res, { user, query }) => {
 route('POST', '/api/demo/load', async (req, res, { user }) => send(res, 200, await demo.loadDemo(user.id)));
 route('POST', '/api/demo/clear', async (req, res, { user }) => { await demo.clearDemo(user.id); send(res, 200, { ok: true }); });
 
+// Paginas publicas pedidas pela Meta para o app do Instagram (Marketeiro): privacidade, termos e exclusao de dados
+for (const [rota, arq] of [['/privacidade', 'privacidade'], ['/termos', 'termos'], ['/exclusao-dados', 'exclusao-dados'], ['/exclusao-de-dados', 'exclusao-dados']]) {
+  route('GET', rota, async (req, res) => {
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'public, max-age=300' });
+    res.end(fs.readFileSync(path.join(PUBLIC_DIR, 'legal', arq + '.html')));
+  }, { auth: false });
+}
+
 // Webhook das plataformas: POST /webhook/:token
 route('POST', '/webhook/:token', async (req, res, { params, body }) => {
   const integ = await db.prepare('SELECT * FROM integrations WHERE token = ?').get(params.token);
