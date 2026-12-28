@@ -992,3 +992,45 @@ select.sel-oculto { display: none !important; }
 .app-barra i { display: block; height: 100%; background: var(--blue); border-radius: 4px; }
 .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--card2); color: var(--muted); border: 1px solid var(--line2); white-space: nowrap; }
 .tag.ok { background: rgba(34, 197, 94, .12); color: var(--green); border-color: rgba(34, 197, 94, .3); }
+
+/* ===== Automacoes do direct (automacoes.js) ===== */
+.au-status.pronto { border-color: color-mix(in srgb, #22c55e 45%, var(--line)); }
+.au-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.au-checks li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); }
+.au-checks li svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; }
+.au-checks li.ok svg { color: #4ade80; } .au-checks li.falta svg { color: #f87171; }
+.au-checks li b { display: block; font-weight: 600; font-size: 13px; }
+.au-checks li small { color: var(--muted); font-size: 12px; }
+.au-guia summary { cursor: pointer; font-weight: 600; }
+.au-guia ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); font-size: 13px; }
+.au-guia ol b { color: var(--text); }
+.au-copias { display: grid; gap: 6px; }
+.au-copy { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.au-copy span { color: var(--dim); width: 170px; flex-shrink: 0; }
+.au-copy code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--bg2); padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); }
+.au-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+.au-card { display: flex; flex-direction: column; gap: 12px; border-top: 3px solid var(--c); }
+.au-top { display: flex; align-items: center; gap: 12px; }
+.au-top b { font-size: 15px; }
+.au-chips { gap: 6px; font-size: 12px; }
+.au-sub { font-size: 12px; color: var(--muted); }
+.au-funil { display: grid; gap: 5px; }
+.au-et { display: grid; grid-template-columns: 130px 1fr 48px 38px; gap: 8px; align-items: center; font-size: 12px; }
+.au-et span { color: var(--muted); }
+.au-et b { text-align: right; } .au-et em { font-style: normal; color: var(--dim); text-align: right; }
+.au-barra { height: 8px; border-radius: 6px; background: var(--bg2); overflow: hidden; }
+.au-barra i { display: block; height: 100%; background: var(--c, var(--blue)); border-radius: 6px; }
+.au-prod { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.au-posts { display: grid; gap: 6px; max-height: 320px; overflow: auto; }
+.au-post { display: flex; gap: 10px; align-items: center; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; }
+.au-post img, .au-thumb { width: 40px; height: 52px; object-fit: cover; border-radius: 6px; background: var(--bg2); flex-shrink: 0; }
+.au-convs { display: grid; gap: 6px; max-height: 60vh; overflow: auto; }
+.au-conv { display: flex; gap: 10px; align-items: center; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.au-conv:hover { border-color: var(--line2); }
+.au-erros { font-size: 12px; display: grid; gap: 4px; }
+.au-thread { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow: auto; }
+.au-msg { max-width: 82%; padding: 8px 11px; border-radius: 12px; font-size: 13px; white-space: pre-wrap; background: var(--bg2); border: 1px solid var(--line); align-self: flex-start; }
+.au-msg.out { align-self: flex-end; background: color-mix(in srgb, var(--blue) 18%, var(--card)); }
+.au-msg small { display: block; color: var(--dim); font-size: 11px; margin-bottom: 2px; }
+#tPergR small { margin: 6px 0 0; }
+@media (max-width: 700px) { .au-lista { grid-template-columns: 1fr; } .au-copy span { width: 110px; } .au-et { grid-template-columns: 100px 1fr 40px 34px; } }

@@ -14,6 +14,7 @@ const appsMembros = require('./lib/apps');
 const remoto = require('./lib/remoto');
 const reset = require('./lib/reset');
 const social = require('./lib/social');
+const igauto = require('./lib/igauto');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
@@ -68,6 +69,17 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
+// Corpo cru (bytes exatos), para conferir a assinatura do webhook da Meta. Se a plataforma ja leu o corpo, devolve null
+function readRaw(req) {
+  return new Promise((resolve) => {
+    if (req.readableEnded || req.complete === true && !req.readable) return resolve(null);
+    const chunks = []; let size = 0;
+    const t = setTimeout(() => resolve(chunks.length ? Buffer.concat(chunks) : null), 3000);
+    req.on('data', (c) => { size += c.length; if (size <= 5e6) chunks.push(c); });
+    req.on('end', () => { clearTimeout(t); resolve(Buffer.concat(chunks)); });
+    req.on('error', () => { clearTimeout(t); resolve(null); });
+  });
+}
 // a[b][c]=1 -> { a: { b: { c: '1' } } }
 function formToObject(raw) {
   const out = {};
@@ -112,7 +124,8 @@ const route = (method, pattern, handler, opts = {}) => {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '/?$');
   // token: true = aceita tambem o cabecalho x-api-token (scripts, como o do Cadastrador)
-  routes.push({ method, re, keys, handler, auth: opts.auth !== false, token: !!opts.token });
+  // raw: true = o handler le o corpo cru (webhook da Meta, que vem assinado)
+  routes.push({ method, re, keys, handler, auth: opts.auth !== false, token: !!opts.token, raw: !!opts.raw });
 };
 
 // Autenticacao
@@ -460,6 +473,52 @@ for (const [rota, arq] of [['/privacidade', 'privacidade'], ['/termos', 'termos'
   }, { auth: false });
 }
 
+// Automacoes do Instagram ("ManyChat proprio"): comentou a palavra -> resposta publica + DM com botao -> link com UTM -> IA
+// Webhook da Meta (Instagram com Login do Facebook): GET = verificacao; POST = eventos assinados com o App Secret
+route('GET', '/api/ig/webhook', async (req, res, { query }) => {
+  if (query.get('hub.mode') === 'subscribe' && query.get('hub.verify_token') === igauto.verifyToken()) return send(res, 200, String(query.get('hub.challenge') || ''));
+  send(res, 403, 'verify_token não confere');
+}, { auth: false });
+route('POST', '/api/ig/webhook', async (req, res) => {
+  const raw = await readRaw(req);
+  let body = {};
+  try { body = raw && raw.length ? JSON.parse(raw.toString('utf8')) : await readBody(req); } catch { body = {}; }
+  const sig = igauto.assinaturaOk(req.headers['x-hub-signature-256'], raw, body);
+  if (!sig.ok) {
+    console.error('ig webhook recusado:', sig.motivo);
+    return send(res, 200, { ok: false, ignorado: sig.motivo });
+  }
+  // responde 200 sempre (a Meta reenvia por ate 36 h se der erro); repetidos sao ignorados pelo id
+  const out = await igauto.receber(body).catch((e) => { console.error('ig webhook', e); return [{ erro: e.message }]; });
+  send(res, 200, { ok: true, out });
+}, { auth: false, raw: true });
+// pedido de exclusao de dados da Meta (signed_request)
+route('POST', '/api/ig/exclusao', async (req, res, { body }) => send(res, 200, igauto.exclusao(body.signed_request, await baseUrl(req))), { auth: false });
+// link da 2a DM: conta o clique e manda para a pagina com as UTMs
+route('GET', '/r/:codigo', async (req, res, { params }) => {
+  const url = await igauto.clique(params.codigo).catch(() => null);
+  if (!url) return send(res, 404, 'Link inválido');
+  res.writeHead(302, { Location: url, 'Cache-Control': 'no-store' });
+  res.end();
+}, { auth: false });
+route('GET', '/api/ig/auto', async (req, res, { user, query }) => send(res, 200, await igauto.painel(user.id, query.get('dias'))), { token: true });
+route('GET', '/api/ig/status', async (req, res, { user, query }) => send(res, 200, await igauto.status(user.id, await baseUrl(req, user.id), { igId: query.get('ig') || null })), { token: true });
+route('POST', '/api/ig/inscrever', async (req, res, { user, body }) => send(res, 200, await igauto.inscrever(user.id, await baseUrl(req, user.id), { igId: body.ig_id || null })), { token: true });
+route('POST', '/api/ig/auto', async (req, res, { user, body }) => send(res, 200, await igauto.criarAuto(user.id, body)), { token: true });
+route('PUT', '/api/ig/auto/:id', async (req, res, { user, params, body }) => send(res, 200, await igauto.editarAuto(user.id, Number(params.id), body)), { token: true });
+route('POST', '/api/ig/auto/:id/ligar', async (req, res, { user, params, body }) => send(res, 200, await igauto.ligarAuto(user.id, Number(params.id), body.ativo !== false, await baseUrl(req, user.id))), { token: true });
+route('POST', '/api/ig/auto/:id/recuperar', async (req, res, { user, params }) => send(res, 200, await igauto.recuperar(user.id, Number(params.id))), { token: true });
+route('DELETE', '/api/ig/auto/:id', async (req, res, { user, params }) => send(res, 200, await igauto.apagarAuto(user.id, Number(params.id))), { token: true });
+route('GET', '/api/ig/auto/:id/conversas', async (req, res, { user, params, query }) => send(res, 200, await igauto.conversas(user.id, Number(params.id), { filtro: query.get('filtro') || 'todas' })), { token: true });
+route('GET', '/api/ig/auto/:id/posts', async (req, res, { user, params, query }) => {
+  const a = await db.prepare('SELECT ig_id FROM ig_automacoes WHERE user_id = ? AND id = ?').get(user.id, Number(params.id));
+  if (!a) throw new HttpError(404, 'Automação não encontrada.');
+  send(res, 200, { posts: await igauto.postsDoPerfil(user.id, a.ig_id, Number(params.id)) });
+}, { token: true });
+route('GET', '/api/ig/conversa/:id', async (req, res, { user, params }) => send(res, 200, await igauto.conversa(user.id, Number(params.id))), { token: true });
+route('POST', '/api/ig/conversa/:id/assumir', async (req, res, { user, params, body }) => send(res, 200, await igauto.assumir(user.id, Number(params.id), body.assumir !== false)), { token: true });
+route('POST', '/api/ig/teste', async (req, res, { user, body }) => send(res, 200, await igauto.testar(user.id, body)), { token: true });
+
 // Webhook das plataformas: POST /webhook/:token
 route('POST', '/webhook/:token', async (req, res, { params, body }) => {
   const integ = await db.prepare('SELECT * FROM integrations WHERE token = ?').get(params.token);
@@ -532,7 +591,7 @@ function serveStatic(req, res, pathname) {
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, x-api-token', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' });
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, x-api-token', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS' });
     return res.end();
   }
   const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
@@ -546,7 +605,7 @@ async function handle(req, res) {
     let user = await currentUser(req);
     if (!user && r.token) user = await userPorToken(req);
     if (r.auth && !user) throw new HttpError(401, 'Faça login para continuar.');
-    const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
+    const body = r.raw ? {} : ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
     await r.handler(req, res, { user, params, body, query: url.searchParams });
   } catch (e) {
     if (!e.status) console.error(e);
@@ -560,6 +619,7 @@ async function rotina() {
   const out = [];
   // Instagram primeiro: post com horario marcado nao pode esperar o sync do Meta
   out.push({ social: await social.rotina().catch((e) => ({ error: e.message })) });
+  out.push({ igauto: await igauto.rotina().catch((e) => ({ error: e.message })) });
   for (const u of users) out.push(await meta.syncUser(u.user_id, 2).catch((e) => ({ error: e.message })));
   out.push({ regras: await regras.rodarTodas().catch((e) => ({ error: e.message })) });
   await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
