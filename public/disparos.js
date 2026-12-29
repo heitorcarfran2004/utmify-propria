@@ -163,10 +163,7 @@ async function pageEmailDisparos(c) {
   const total = d.tipos.recuperacao.enviados + d.tipos.upsell.enviados + d.tipos.outros.enviados;
   c.innerHTML = `<div class="cf-head"><div><h2>Disparos por e-mail</h2><p>Funil de e-mail do OpenBot (envio pelo Resend). "Vendas" conta quem comprou em até 7 dias depois de receber o e-mail; "confirmada pelo link" é a venda que chegou com a UTM do e-mail.</p></div>
     <div class="row"><button class="btn" id="emConexao">${icon('cog')} Conexão</button></div></div>
-    ${k.ultimo_evento && !k.erro ? '' : `<div class="card section au-status"><h3>${icon('carta')} Conexão com o Resend</h3><ul class="au-checks">
-      ${waCheck(!!k.ultimo_evento, 'Eventos chegando', k.ultimo_evento ? 'Último: ' + waQuando(k.ultimo_evento) : 'Nenhum evento ainda. No Resend, crie um webhook com o endereço abaixo e marque: sent, delivered, opened, clicked, bounced e complained.')}
-      ${k.erro ? waCheck(false, 'Evento recusado em ' + waQuando(k.erro.quando), esc(k.erro.texto)) : ''}
-      </ul><div class="au-copias section">${waCopia('Endereço do webhook', k.webhook_url)}</div></div>`}
+    ${k.erro ? `<div class="card section au-status"><ul class="au-checks">${waCheck(false, 'Evento do Resend recusado em ' + waQuando(k.erro.quando), esc(k.erro.texto) + ' · veja em Conexão')}</ul></div>` : ''}
     ${emBloco('Recuperação', d.tipos.recuperacao, '#f59e0b')}
     ${emBloco('Upsell', d.tipos.upsell, '#22c55e')}
     ${d.tipos.outros.enviados ? emBloco('Sem tipo (e-mails sem a etiqueta "tipo")', d.tipos.outros, '#8a97b8') : ''}
@@ -177,9 +174,10 @@ async function pageEmailDisparos(c) {
       </tbody></table></div>` : `<div class="dim">${total ? '' : 'Nenhum e-mail registrado neste período.'}</div>`}</div>`;
   $$('[data-copia]', c).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copia).then(() => toast('Copiado', 'ok'))));
   $('#emConexao', c).onclick = () => modal('Conexão do e-mail (Resend)', `
-    ${waCopia('Endereço do webhook', k.webhook_url)}
+    <ul class="au-checks">${waCheck(!!k.ultimo_evento && !k.erro, k.erro ? 'Evento recusado em ' + waQuando(k.erro.quando) : k.ultimo_evento ? 'Eventos chegando' : 'Nenhum evento ainda', k.erro ? esc(k.erro.texto) : k.ultimo_evento ? 'Último: ' + waQuando(k.ultimo_evento) : 'O primeiro aparece quando o próximo e-mail for enviado.')}${waCheck(!!k.whsec, 'Chave de assinatura salva', k.whsec ? esc(k.whsec) : 'Cole a Signing Secret do Resend abaixo.')}</ul>
+    <div class="section">${waCopia('Endereço do webhook', k.webhook_url)}</div>
     <p class="dim">No Resend: Webhooks → Add Webhook → cole o endereço e marque os eventos sent, delivered, opened, clicked, bounced e complained. Depois copie a "Signing Secret" e cole aqui.</p>
     <div class="field"><label>Chave de assinatura (Signing Secret)</label><input class="input" id="emSec" value="${esc(k.whsec)}" placeholder="whsec_…"><small>Com ela, o painel só aceita evento que veio mesmo do Resend.</small></div>`, {
     onOk: async (m) => { await api('/api/email/config', { body: { whsec: $('#emSec', m).value } }); toast('Salvo', 'ok'); route(); },
-  });
+  }).querySelectorAll('[data-copia]').forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copia).then(() => toast('Copiado', 'ok'))));
 }
