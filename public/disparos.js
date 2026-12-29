@@ -10,7 +10,7 @@ Object.assign(I, {
 });
 Object.assign(PAGES, {
   whatsapp: { title: 'WhatsApp', icon: 'zap', render: pageWhatsapp },
-  email: { title: 'E-mail', icon: 'carta', render: pageEmailDisparos },
+  email: { title: 'E-mail', icon: 'carta', render: pageEmailDisparos, filters: true },
 });
 
 const WA_ETAPAS = { total: 'Compras', isca: 'Isca enviada', entregue: 'Entregue', lida: 'Lida', respondeu: 'Respondeu', entrega: 'Produto enviado', upsell: 'Upsell enviado', clique: 'Clicou no upsell', venda: 'Comprou o upsell' };
@@ -135,7 +135,51 @@ function waTeste(f) {
   });
 }
 
+const EM_TIPO = { recuperacao: 'Recuperação', upsell: 'Upsell', outros: 'Sem tipo' };
+const EM_ETAPA = { enviado: 'Enviado', entregue: 'Entregue', abriu: 'Abriu', clicou: 'Clicou', devolvido: 'Devolvido', spam: 'Marcou spam' };
+const emTaxa = (a, b) => (b ? pct(a / b) : '—');
+
+function emBloco(nome, t, cor) {
+  return `<div class="card section au-card" style="--c:${cor}">
+    <div class="au-top"><b>${nome}</b><span class="au-sub">${num(t.pessoas)} pessoa(s) · ${num(t.entregues)} entregue(s) (${emTaxa(t.entregues, t.enviados)})${t.devolvidos ? ` · <span class="sm-down">${num(t.devolvidos)} devolvido(s)</span>` : ''}${t.spam ? ` · <span class="sm-down">${num(t.spam)} spam</span>` : ''}</span></div>
+    <div class="grid kpis">
+      ${kpi('E-mails enviados', num(t.enviados), { hint: `${num(t.pessoas)} pessoa(s)` })}
+      ${kpi('Conversão', t.conversao == null ? '—' : pct(t.conversao), { hint: `${num(t.compradores)} de ${num(t.pessoas)} compraram em até 7 dias` })}
+      ${kpi('Vendas', num(t.vendas), { hint: `${num(t.vendas_utm)} confirmada(s) pelo link` })}
+      ${kpi('Faturamento', money(t.receita), { hint: `${money(t.receita_utm)} pelo link · ${t.receita_por_email == null ? '—' : money(t.receita_por_email)} por e-mail` })}
+      ${kpi('Abertura', emTaxa(t.abertos, t.entregues || t.enviados), { hint: `${num(t.abertos)} aberto(s)` })}
+      ${kpi('Clique', emTaxa(t.clicados, t.entregues || t.enviados), { hint: `${num(t.clicados)} clicado(s)` })}
+      ${kpi('Clique entre quem abriu', emTaxa(t.clicados, t.abertos))}
+      ${kpi('Venda entre quem clicou', emTaxa(t.compradores, t.clicados), { hint: 'compradores ÷ e-mails clicados' })}
+    </div></div>`;
+}
+const emTabela = (titulo, rot, linhas) => `<div class="card section"><h3>${titulo}</h3>${linhas.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>${rot}</th><th>Tipo</th><th>Enviados</th><th>Abertura</th><th>Clique</th><th>Vendas</th><th>Conversão</th><th>Faturamento</th></tr></thead><tbody>
+  ${linhas.map((l) => `<tr><td>${esc(l.nome)}</td><td>${esc(EM_TIPO[l.tipo] || l.tipo)}</td><td>${num(l.enviados)}</td><td>${emTaxa(l.abertos, l.entregues || l.enviados)}</td><td>${emTaxa(l.clicados, l.entregues || l.enviados)}</td><td>${num(l.vendas)}</td><td>${l.conversao == null ? '—' : pct(l.conversao)}</td><td>${money(l.receita)}</td></tr>`).join('')}
+  </tbody></table></div>` : '<div class="dim">Sem envios no período.</div>'}</div>`;
+
 async function pageEmailDisparos(c) {
-  c.innerHTML = `<div class="cf-head"><div><h2>Disparos por e-mail</h2><p>O funil de e-mail (recuperação e upsell) roda hoje no OpenBot. As métricas dele entram aqui quando for conectado.</p></div></div>
-    <div class="card section empty">${icon('carta')}<h4>Ainda não conectado</h4>Falta ligar o funil de e-mail do OpenBot a este painel.</div>`;
+  const d = await api('/api/email?' + qs());
+  const k = d.conexao;
+  const total = d.tipos.recuperacao.enviados + d.tipos.upsell.enviados + d.tipos.outros.enviados;
+  c.innerHTML = `<div class="cf-head"><div><h2>Disparos por e-mail</h2><p>Funil de e-mail do OpenBot (envio pelo Resend). "Vendas" conta quem comprou em até 7 dias depois de receber o e-mail; "confirmada pelo link" é a venda que chegou com a UTM do e-mail.</p></div>
+    <div class="row"><button class="btn" id="emConexao">${icon('cog')} Conexão</button></div></div>
+    ${k.ultimo_evento && !k.erro ? '' : `<div class="card section au-status"><h3>${icon('carta')} Conexão com o Resend</h3><ul class="au-checks">
+      ${waCheck(!!k.ultimo_evento, 'Eventos chegando', k.ultimo_evento ? 'Último: ' + waQuando(k.ultimo_evento) : 'Nenhum evento ainda. No Resend, crie um webhook com o endereço abaixo e marque: sent, delivered, opened, clicked, bounced e complained.')}
+      ${k.erro ? waCheck(false, 'Evento recusado em ' + waQuando(k.erro.quando), esc(k.erro.texto)) : ''}
+      </ul><div class="au-copias section">${waCopia('Endereço do webhook', k.webhook_url)}</div></div>`}
+    ${emBloco('Recuperação', d.tipos.recuperacao, '#f59e0b')}
+    ${emBloco('Upsell', d.tipos.upsell, '#22c55e')}
+    ${d.tipos.outros.enviados ? emBloco('Sem tipo (e-mails sem a etiqueta "tipo")', d.tipos.outros, '#8a97b8') : ''}
+    ${emTabela('Por produto', 'Produto', d.produtos)}
+    ${emTabela('Por e-mail (assunto)', 'Assunto', d.assuntos)}
+    <div class="card section"><h3>Últimos envios</h3>${d.ultimos.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Quando</th><th>Para</th><th>Assunto</th><th>Tipo</th><th>Situação</th></tr></thead><tbody>
+      ${d.ultimos.map((u) => `<tr><td>${waQuando(u.quando)}</td><td>${esc(u.para)}</td><td>${esc(u.assunto || '')}</td><td>${esc(EM_TIPO[u.tipo] || u.tipo)}${u.produto ? ` · ${esc(u.produto)}` : ''}</td><td><span class="badge ${u.etapa === 'clicou' ? 'approved' : u.etapa === 'devolvido' || u.etapa === 'spam' ? 'refused' : ''}">${EM_ETAPA[u.etapa]}</span></td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="dim">${total ? '' : 'Nenhum e-mail registrado neste período.'}</div>`}</div>`;
+  $$('[data-copia]', c).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copia).then(() => toast('Copiado', 'ok'))));
+  $('#emConexao', c).onclick = () => modal('Conexão do e-mail (Resend)', `
+    ${waCopia('Endereço do webhook', k.webhook_url)}
+    <p class="dim">No Resend: Webhooks → Add Webhook → cole o endereço e marque os eventos sent, delivered, opened, clicked, bounced e complained. Depois copie a "Signing Secret" e cole aqui.</p>
+    <div class="field"><label>Chave de assinatura (Signing Secret)</label><input class="input" id="emSec" value="${esc(k.whsec)}" placeholder="whsec_…"><small>Com ela, o painel só aceita evento que veio mesmo do Resend.</small></div>`, {
+    onOk: async (m) => { await api('/api/email/config', { body: { whsec: $('#emSec', m).value } }); toast('Salvo', 'ok'); route(); },
+  });
 }

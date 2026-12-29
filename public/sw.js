@@ -1,6 +1,6 @@
 // Service worker do web app: deixa instalar na tela inicial e abre a casca do painel mesmo com internet ruim.
 // Dados (/api, /webhook) sempre vem da rede, nunca do cache.
-const CACHE = 'painel-v26';
+const CACHE = 'painel-v27';
 const CASCA = ['/', '/app.css', '/app.js', '/ofertas.js', '/produtividade.js', '/apps.js', '/remoto.js', '/reset.js', '/social.js', '/automacoes.js', '/disparos.js', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {

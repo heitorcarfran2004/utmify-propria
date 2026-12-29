@@ -16,6 +16,7 @@ const reset = require('./lib/reset');
 const social = require('./lib/social');
 const igauto = require('./lib/igauto');
 const disparos = require('./lib/disparos');
+const emails = require('./lib/emails');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
@@ -548,6 +549,16 @@ route('PUT', '/api/wa/fluxos/:id', async (req, res, { user, params, body }) => s
 route('POST', '/api/wa/fluxos/:id/ligar', async (req, res, { user, params, body }) => send(res, 200, await disparos.ligarFluxo(user.id, Number(params.id), body.ativo !== false)), { token: true });
 route('DELETE', '/api/wa/fluxos/:id', async (req, res, { user, params }) => send(res, 200, await disparos.apagarFluxo(user.id, Number(params.id))), { token: true });
 route('POST', '/api/wa/teste', async (req, res, { user, body }) => send(res, 200, await disparos.testar(user.id, body)), { token: true });
+
+// Disparos > E-mail: eventos do Resend (funil de e-mail do OpenBot) e as metricas
+route('POST', '/api/email/webhook/:chave', async (req, res, { params }) => {
+  const raw = await readRaw(req);
+  let body = {};
+  try { body = raw && raw.length ? JSON.parse(raw.toString('utf8')) : await readBody(req); } catch { body = {}; }
+  send(res, 200, await emails.receber(params.chave, req.headers, raw, body));
+}, { auth: false, raw: true });
+route('GET', '/api/email', async (req, res, { user, query }) => send(res, 200, await emails.painel(user.id, await baseUrl(req, user.id), await period(query, user.id))), { token: true });
+route('POST', '/api/email/config', async (req, res, { user, body }) => send(res, 200, await emails.salvarConfig(user.id, body)));
 
 // Webhook das plataformas: POST /webhook/:token
 route('POST', '/webhook/:token', async (req, res, { params, body }) => {
