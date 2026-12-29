@@ -24,15 +24,7 @@ async function pageWhatsapp(c) {
   const k = d.conexao;
   c.innerHTML = `<div class="cf-head"><div><h2>Disparos no WhatsApp</h2><p>Comprou, recebe uma mensagem com botão. Tocou ou respondeu, chegam o link do produto e, em seguida, a oferta do upsell. A venda do upsell é contada aqui pelo telefone.</p></div>
     <div class="row"><button class="btn" id="waConexao">${icon('cog')} Conexão</button><button class="btn primary" id="waNovo">${icon('plus')} Novo fluxo</button></div></div>
-    <div class="card section au-status ${k.pronto && k.app_secret && k.ultimo_webhook ? 'pronto' : ''}">
-      <h3>${icon('zap')} Conexão com a Meta</h3>
-      <ul class="au-checks">
-        ${waCheck(k.pronto, 'Token e número do WhatsApp salvos', k.pronto ? `Número ${esc(k.phone_id)} · token ${esc(k.token)}` : 'Clique em "Conexão" e cole o token, o ID do número e o ID da conta do WhatsApp.')}
-        ${waCheck(k.app_secret, 'Chave secreta do app na Vercel', k.app_secret ? 'Confere a assinatura de cada evento da Meta.' : 'Variável <code>META_APP_SECRET</code> (ou <code>WA_APP_SECRET</code>, se o app do WhatsApp for outro).')}
-        ${waCheck(!!k.ultimo_webhook, 'Webhook recebendo', k.ultimo_webhook ? 'Último evento: ' + waQuando(k.ultimo_webhook) : 'Nenhum evento chegou ainda. Cadastre no app da Meta os dois dados abaixo e assine o campo <code>messages</code>.')}
-      </ul>
-      <div class="au-copias section">${waCopia('URL de callback', k.webhook_url)}${waCopia('Token de verificação', k.verify_token)}</div>
-    </div>
+    ${k.pronto && k.app_secret ? '' : `<div class="card section au-status"><ul class="au-checks">${waCheck(false, 'O WhatsApp ainda não está conectado', 'Abra "Conexão" para ver o que falta.')}</ul></div>`}
     <div class="section au-lista">${d.fluxos.map(waCard).join('') || '<div class="card empty"><h4>Nenhum fluxo ainda</h4>Crie um fluxo para cada produto no botão "Novo fluxo".</div>'}</div>
     <div class="card section"><h3>Últimos contatos</h3>${d.ultimos.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Quando</th><th>Cliente</th><th>Produto</th><th>Etapa</th></tr></thead><tbody>
       ${d.ultimos.map((u) => `<tr><td>${waQuando(u.created_at)}</td><td>${esc(u.nome || '—')}<br><small class="dim">${esc(u.telefone)}${u.teste ? ' · teste' : ''}</small></td><td>${esc(u.produto || '')}</td><td>${u.erro ? `<span class="badge refused" title="${esc(u.erro)}">Erro</span> <small class="dim">${esc(u.erro)}</small>` : `<span class="badge ${u.etapa === 'venda' ? 'approved' : ''}">${esc(WA_ETAPA_CONTATO[u.etapa] || u.etapa)}</span>`}</td></tr>`).join('')}
@@ -71,8 +63,14 @@ function waCard(f) {
 }
 
 function waConexao(k) {
-  modal('Conexão do WhatsApp', `
-    <div class="field"><label>Token de acesso (usuário do sistema, sem validade)</label><input class="input" id="waTok" value="${esc(k.token)}" placeholder="EAAG…"><small>Permissões: whatsapp_business_messaging e whatsapp_business_management. Fica só no banco do painel.</small></div>
+  const bg = modal('Conexão do WhatsApp', `
+    <ul class="au-checks">
+      ${waCheck(k.pronto, 'Token e número do WhatsApp salvos', k.pronto ? `Número ${esc(k.phone_id)} · token ${esc(k.token)}` : 'Cole abaixo o token, o ID do número e o ID da conta do WhatsApp.')}
+      ${waCheck(k.app_secret, 'Chave secreta do app na Vercel', k.app_secret ? 'Confere a assinatura de cada evento da Meta.' : 'Variável <code>META_APP_SECRET</code> (ou <code>WA_APP_SECRET</code>, se o app do WhatsApp for outro).')}
+      ${waCheck(!!k.ultimo_webhook, 'Webhook recebendo', k.ultimo_webhook ? 'Último evento: ' + waQuando(k.ultimo_webhook) : 'Nenhum evento chegou ainda. O primeiro aparece quando alguém responder ou uma mensagem for entregue.')}
+    </ul>
+    <div class="au-copias section">${waCopia('URL de callback', k.webhook_url)}${waCopia('Token de verificação', k.verify_token)}</div>
+    <div class="field section"><label>Token de acesso (usuário do sistema, sem validade)</label><input class="input" id="waTok" value="${esc(k.token)}" placeholder="EAAG…"><small>Permissões: whatsapp_business_messaging e whatsapp_business_management. Fica só no banco do painel.</small></div>
     <div class="field"><label>Identificação do número de telefone (Phone Number ID)</label><input class="input" id="waPhone" value="${esc(k.phone_id)}" inputmode="numeric"></div>
     <div class="field"><label>Identificação da conta do WhatsApp Business (WABA ID)</label><input class="input" id="waWaba" value="${esc(k.waba_id)}" inputmode="numeric"></div>
   `, {
@@ -84,6 +82,7 @@ function waConexao(k) {
       route();
     },
   });
+  $$('[data-copia]', bg).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copia).then(() => toast('Copiado', 'ok'))));
 }
 
 async function waEditor(f, d) {
@@ -144,9 +143,9 @@ function emBloco(nome, t, cor) {
     <div class="au-top"><b>${nome}</b><span class="au-sub">${num(t.pessoas)} pessoa(s) · ${num(t.entregues)} entregue(s) (${emTaxa(t.entregues, t.enviados)})${t.devolvidos ? ` · <span class="sm-down">${num(t.devolvidos)} devolvido(s)</span>` : ''}${t.spam ? ` · <span class="sm-down">${num(t.spam)} spam</span>` : ''}</span></div>
     <div class="grid kpis">
       ${kpi('E-mails enviados', num(t.enviados), { hint: `${num(t.pessoas)} pessoa(s)` })}
-      ${kpi('Conversão', t.conversao == null ? '—' : pct(t.conversao), { hint: `${num(t.compradores)} de ${num(t.pessoas)} compraram em até 7 dias` })}
-      ${kpi('Vendas', num(t.vendas), { hint: `${num(t.vendas_utm)} confirmada(s) pelo link` })}
-      ${kpi('Faturamento', money(t.receita), { hint: `${money(t.receita_utm)} pelo link · ${t.receita_por_email == null ? '—' : money(t.receita_por_email)} por e-mail` })}
+      ${kpi('Conversão', t.conversao == null ? '—' : pct(t.conversao), { hint: `${num(t.compradores)} de ${num(t.pessoas)} compraram pelo e-mail` })}
+      ${kpi('Vendas pelo e-mail', num(t.vendas), { hint: t.recebeu ? `fora da conta: ${num(t.recebeu)} de quem recebeu e comprou por outro caminho` : 'clicou no e-mail ou chegou pelo link' })}
+      ${kpi('Faturamento', money(t.receita), { hint: `${t.receita_por_email == null ? '—' : money(t.receita_por_email)} por e-mail enviado${t.receita_recebeu ? ` · ${money(t.receita_recebeu)} por outro caminho (fora)` : ''}` })}
       ${kpi('Abertura', emTaxa(t.abertos, t.entregues || t.enviados), { hint: `${num(t.abertos)} aberto(s)` })}
       ${kpi('Clique', emTaxa(t.clicados, t.entregues || t.enviados), { hint: `${num(t.clicados)} clicado(s)` })}
       ${kpi('Clique entre quem abriu', emTaxa(t.clicados, t.abertos))}
@@ -161,7 +160,7 @@ async function pageEmailDisparos(c) {
   const d = await api('/api/email?' + qs());
   const k = d.conexao;
   const total = d.tipos.recuperacao.enviados + d.tipos.upsell.enviados + d.tipos.outros.enviados;
-  c.innerHTML = `<div class="cf-head"><div><h2>Disparos por e-mail</h2><p>Funil de e-mail do OpenBot (envio pelo Resend). "Vendas" conta quem comprou em até 7 dias depois de receber o e-mail; "confirmada pelo link" é a venda que chegou com a UTM do e-mail.</p></div>
+  c.innerHTML = `<div class="cf-head"><div><h2>Disparos por e-mail</h2><p>Funil de e-mail do OpenBot (envio pelo Resend). Só conta como venda do e-mail quem clicou no e-mail antes de comprar ou chegou com o link do e-mail. Quem recebeu e comprou por outro caminho (anúncio, pré-venda, app) fica de fora.</p></div>
     <div class="row"><button class="btn" id="emConexao">${icon('cog')} Conexão</button></div></div>
     ${k.erro ? `<div class="card section au-status"><ul class="au-checks">${waCheck(false, 'Evento do Resend recusado em ' + waQuando(k.erro.quando), esc(k.erro.texto) + ' · veja em Conexão')}</ul></div>` : ''}
     ${emBloco('Recuperação', d.tipos.recuperacao, '#f59e0b')}
