@@ -18,7 +18,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
-const VERSAO = '1.2';
+const VERSAO = '1.3';
 const URL_BASE = (process.env.TRACKER_URL || 'https://lowspytracker.vercel.app').replace(/\/+$/, '');
 const NOME = process.env.REMOTO_NOME || os.hostname();
 const PORTA_TRAVA = Number(process.env.REMOTO_TRAVA) || 47231; // uma copia so por PC
@@ -256,6 +256,10 @@ async function enviarAudio(cmd) {
 }
 
 function enviar(cmd) {
+  if (cmd.dados.sid && !cmd.vez && !cmd.dados.audio) {
+    if ([...jobs.values()].some((j) => j.sid === cmd.dados.sid && !j.final)) return resultado(cmd.id, 'erro', { erro: 'Já tem uma mensagem rodando nessa conversa. Espere terminar ou pare ela.' });
+    return void esperarVez(cmd, cmd.dados.sid).then((ok) => { if (ok) { cmd.vez = true; enviar(cmd); } }).catch((e) => resultado(cmd.id, 'erro', { erro: e.message }));
+  }
   if (cmd.dados.audio) return void enviarAudio(cmd).catch((e) => resultado(cmd.id, 'erro', { erro: e.message }));
   const { sid, texto } = cmd.dados;
   const exe = acharClaude();
@@ -276,8 +280,9 @@ function enviar(cmd) {
   if (sid) args.push('--resume', sid);
   const env = { ...process.env };
   delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT;
+  env.LOWSPY_REMOTO = '1'; // o hook remoto-celular.cjs ignora as mensagens do proprio celular
   const proc = spawn(exe, args, { cwd, env, windowsHide: true });
-  const job = { proc, sid: sid || null, linhas: [], final: null, inicio: Date.now(), cwd };
+  const job = { proc, sid: sid || null, nova: !sid, linhas: [], final: null, inicio: Date.now(), cwd };
   jobs.set(cmd.id, job);
   log('enviar', cmd.id, sid || '(nova)', cwd);
   const progresso = () => resultado(cmd.id, job.final ? (job.final.ok ? 'ok' : 'erro') : 'rodando', { sid: job.sid, cwd, linhas: job.linhas.slice(-40), final: job.final, inicio: new Date(job.inicio).toISOString(), ...(cmd.pedido ? { pedido: cmd.pedido, transcricao: texto } : {}) });
@@ -307,6 +312,7 @@ function enviar(cmd) {
   proc.on('close', (code) => {
     if (!job.final) job.final = { ok: code === 0, texto: code === 0 ? '' : (job.parado ? 'Parado pelo celular.' : 'O Claude fechou com erro. ' + erroTxt.trim().slice(-600)) };
     log('fim', cmd.id, 'codigo', code);
+    if (job.sid) marcarPendente(job);
     progresso();
     ultimaLista = 0; // atualiza a lista de conversas
     setTimeout(() => jobs.delete(cmd.id), 10 * 60e3);
@@ -315,11 +321,60 @@ function enviar(cmd) {
   progresso();
 }
 
+/* ---------- continuidade com o VS Code ----------
+   O VS Code guarda a conversa aberta na memoria e nao rele o arquivo. Entao, quando o celular escreve numa conversa
+   que esta aberta no PC, a proxima mensagem digitada no PC sairia do ponto antigo, sem saber do que rolou no celular.
+   Para fechar esse buraco, o agente deixa um aviso em pendentes/<sid>.json e o hook scripts/hooks/remoto-celular.cjs
+   entrega ao Claude do PC, na proxima mensagem, tudo o que foi falado pelo celular. */
+const PASTA_PENDENTES = path.join(PASTA, 'pendentes');
+function ultimoUuid(arq) {
+  const l = linhasJSON(lerPedaco(arq, 400000, true));
+  for (let i = l.length - 1; i >= 0; i--) if (l[i].uuid && (l[i].type === 'user' || l[i].type === 'assistant') && !l[i].isSidechain) return l[i].uuid;
+  return null;
+}
+function arquivoDaConversa(sid) {
+  if (sidArquivo.has(sid)) return sidArquivo.get(sid);
+  try { for (const p of fs.readdirSync(PROJETOS)) { const a = path.join(PROJETOS, p, sid + '.jsonl'); if (fs.existsSync(a)) { sidArquivo.set(sid, a); return a; } } } catch { /* sem pasta */ }
+  return null;
+}
+function marcarPendente(job) {
+  try {
+    const arq = arquivoDaConversa(job.sid);
+    if (!arq) return;
+    // conversa criada pelo celular: o VS Code esconde do historico o que nasce no modo sem tela; troca a etiqueta para aparecer
+    if (job.nova) {
+      const t = fs.readFileSync(arq, 'utf8');
+      if (t.includes('"entrypoint":"sdk-cli"')) fs.writeFileSync(arq, t.split('"entrypoint":"sdk-cli"').join('"entrypoint":"cli"'));
+    }
+    fs.mkdirSync(PASTA_PENDENTES, { recursive: true });
+    const f = path.join(PASTA_PENDENTES, job.sid + '.json');
+    let desde = new Date(job.inicio).toISOString();
+    try { desde = JSON.parse(fs.readFileSync(f, 'utf8')).desde || desde; } catch { /* primeiro aviso */ }
+    fs.writeFileSync(f, JSON.stringify({ sid: job.sid, desde, ultimoUuid: ultimoUuid(arq), em: new Date().toISOString() }));
+  } catch (e) { log('pendente', e.message); }
+}
+// espera o Claude do PC terminar a vez dele antes de escrever na mesma conversa (senao viram duas linhas paralelas)
+async function esperarVez(cmd, sid) {
+  const arq = arquivoDaConversa(sid);
+  if (!arq) return true;
+  const ocupado = () => { try { return Date.now() - fs.statSync(arq).mtimeMs < 20000; } catch { return false; } };
+  if (!ocupado()) return true;
+  const job = { proc: null, sid, linhas: [], final: null, inicio: Date.now(), esperando: true };
+  jobs.set(cmd.id, job);
+  log('esperando a vez', cmd.id, sid);
+  resultado(cmd.id, 'rodando', { fase: 'esperando', sid, linhas: [{ q: 'ferramenta', t: 'Esperando o Claude do PC terminar a vez dele nessa conversa' }], inicio: new Date().toISOString() });
+  const limite = Date.now() + 20 * 60e3;
+  while (ocupado() && Date.now() < limite && !job.parado) await sleep(3000);
+  jobs.delete(cmd.id);
+  if (job.parado) { resultado(cmd.id, 'erro', { erro: 'Parado pelo celular.', sid }); return false; }
+  return true;
+}
+
 function parar(cmd) {
   const alvo = jobs.get(Number(cmd.dados.id));
   if (alvo && !alvo.final) {
     alvo.parado = true;
-    try { execFileSync('taskkill', ['/PID', String(alvo.proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { try { alvo.proc.kill(); } catch { /* ja fechou */ } }
+    if (alvo.proc) try { execFileSync('taskkill', ['/PID', String(alvo.proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { try { alvo.proc.kill(); } catch { /* ja fechou */ } }
   }
   resultado(cmd.id, 'ok', { ok: true });
 }
