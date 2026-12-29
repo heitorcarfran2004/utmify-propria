@@ -15,6 +15,7 @@ const remoto = require('./lib/remoto');
 const reset = require('./lib/reset');
 const social = require('./lib/social');
 const igauto = require('./lib/igauto');
+const disparos = require('./lib/disparos');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
 const marca = require('./lib/marca');
@@ -519,6 +520,35 @@ route('GET', '/api/ig/conversa/:id', async (req, res, { user, params }) => send(
 route('POST', '/api/ig/conversa/:id/assumir', async (req, res, { user, params, body }) => send(res, 200, await igauto.assumir(user.id, Number(params.id), body.assumir !== false)), { token: true });
 route('POST', '/api/ig/teste', async (req, res, { user, body }) => send(res, 200, await igauto.testar(user.id, body)), { token: true });
 
+// Disparos > WhatsApp (API oficial): compra aprovada -> isca -> respondeu -> produto + upsell
+route('GET', '/api/wa/webhook', async (req, res, { query }) => {
+  if (query.get('hub.mode') === 'subscribe' && query.get('hub.verify_token') === disparos.verifyToken()) return send(res, 200, String(query.get('hub.challenge') || ''));
+  send(res, 403, 'verify_token não confere');
+}, { auth: false });
+route('POST', '/api/wa/webhook', async (req, res) => {
+  const raw = await readRaw(req);
+  let body = {};
+  try { body = raw && raw.length ? JSON.parse(raw.toString('utf8')) : await readBody(req); } catch { body = {}; }
+  const sig = disparos.assinaturaOk(req.headers['x-hub-signature-256'], raw, body);
+  if (!sig.ok) { console.error('wa webhook recusado:', sig.motivo); return send(res, 200, { ok: false, ignorado: sig.motivo }); }
+  const out = await disparos.receber(body).catch((e) => { console.error('wa webhook', e); return [{ erro: e.message }]; });
+  send(res, 200, { ok: true, out });
+}, { auth: false, raw: true });
+route('GET', '/w/:codigo', async (req, res, { params }) => {
+  const url = await disparos.clique(params.codigo).catch(() => null);
+  if (!url) return send(res, 404, 'Link inválido');
+  res.writeHead(302, { Location: url, 'Cache-Control': 'no-store' });
+  res.end();
+}, { auth: false });
+route('GET', '/api/wa', async (req, res, { user, query }) => send(res, 200, await disparos.painel(user.id, await baseUrl(req, user.id), query.get('dias'))), { token: true });
+route('GET', '/api/wa/conexao', async (req, res, { user }) => send(res, 200, await disparos.conexao(user.id)), { token: true });
+route('POST', '/api/wa/config', async (req, res, { user, body }) => send(res, 200, await disparos.salvarConfig(user.id, body)));
+route('POST', '/api/wa/fluxos', async (req, res, { user, body }) => send(res, 200, await disparos.salvarFluxo(user.id, body)), { token: true });
+route('PUT', '/api/wa/fluxos/:id', async (req, res, { user, params, body }) => send(res, 200, await disparos.salvarFluxo(user.id, body, Number(params.id))), { token: true });
+route('POST', '/api/wa/fluxos/:id/ligar', async (req, res, { user, params, body }) => send(res, 200, await disparos.ligarFluxo(user.id, Number(params.id), body.ativo !== false)), { token: true });
+route('DELETE', '/api/wa/fluxos/:id', async (req, res, { user, params }) => send(res, 200, await disparos.apagarFluxo(user.id, Number(params.id))), { token: true });
+route('POST', '/api/wa/teste', async (req, res, { user, body }) => send(res, 200, await disparos.testar(user.id, body)), { token: true });
+
 // Webhook das plataformas: POST /webhook/:token
 route('POST', '/webhook/:token', async (req, res, { params, body }) => {
   const integ = await db.prepare('SELECT * FROM integrations WHERE token = ?').get(params.token);
@@ -532,6 +562,7 @@ route('POST', '/webhook/:token', async (req, res, { params, body }) => {
   const { order, becameApproved } = await upsertOrder(integ.user_id, integ.platform, o, integ.id, body);
   await db.prepare('UPDATE integrations SET last_event = ?, events = events + 1 WHERE id = ?').run(new Date().toISOString(), integ.id);
   if (becameApproved) await sendPurchaseToCapi(integ.user_id, order).catch(() => {});
+  if (becameApproved) await disparos.aoAprovar(integ.user_id, order).catch((e) => console.error('disparos', e.message));
   send(res, 200, { ok: true, order_id: order.id, status: order.status });
 }, { auth: false });
 route('GET', '/webhook/:token', async (req, res, { params }) => {
@@ -548,6 +579,7 @@ route('POST', '/api/v1/orders', async (req, res, { body }) => {
   const platform = String(body.platform || 'api').toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'api';
   const { order, becameApproved } = await upsertOrder(u.id, platform, o, null, body);
   if (becameApproved) await sendPurchaseToCapi(u.id, order).catch(() => {});
+  if (becameApproved) await disparos.aoAprovar(u.id, order).catch((e) => console.error('disparos', e.message));
   send(res, 200, { ok: true, order_id: order.id, status: order.status });
 }, { auth: false });
 

@@ -392,6 +392,7 @@ function renderShell() {
         ${grupo('trafego', 'Gestão de Tráfego', 'trend', ['trafego', 'campanhas', 'trackeamento', 'criativos', 'regras', 'reset', 'utmify'])}
         ${nav('vendas')}
         ${grupo('social', 'Social Media', PAGES.social ? 'insta' : 'dash', ['social', 'automacoes'])}
+        ${grupo('disparos', 'Disparos', 'envio', ['whatsapp', 'email'])}
         ${nav('apps')}
         ${grupo('qg', 'QG', 'bolt', ['produtividade', 'remoto'], `<a href="https://radarlowspy.vercel.app" target="_blank" rel="noopener">${icon('swipe')} Swipe ${icon('ext', 'class="nav-ext"')}</a>`)}
         ${grupo('config', 'Configurações', 'cog', ['integracoes', 'utms', 'taxas', 'config'])}
