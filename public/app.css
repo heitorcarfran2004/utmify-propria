@@ -1036,4 +1036,12 @@ select.sel-oculto { display: none !important; }
 @media (max-width: 700px) { .au-lista { grid-template-columns: 1fr; } .au-copy span { width: 110px; } .au-et { grid-template-columns: 100px 1fr 40px 34px; } }
 
 .au-alerta{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.10);font-size:13px;line-height:1.45}
-.au-alerta b{display:flex;align-items:center;gap:6px;color:#f87171;margin-bottom:4px}
+.au-alerta > b{display:flex;align-items:center;gap:6px;color:#f87171;margin-bottom:4px}
+/* 29/12: aviso compacto (uma linha, detalhes ao clicar) e icone pequeno */
+details.au-alerta{padding:6px 10px;font-size:12px}
+details.au-alerta summary{cursor:pointer;display:flex;align-items:center;gap:6px;color:#f87171;font-weight:600;list-style:none}
+details.au-alerta summary::-webkit-details-marker{display:none}
+details.au-alerta summary svg{width:14px;height:14px;flex:none}
+details.au-alerta[open] summary{margin-bottom:6px}
+#auConexao{position:relative}
+.au-ponto{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ef4444}

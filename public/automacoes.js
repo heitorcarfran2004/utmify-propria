@@ -22,19 +22,23 @@ async function pageAutomacoes(c) {
   const [d, st] = await Promise.all([api('/api/ig/auto'), api('/api/ig/status').catch((e) => ({ erro: e.message, faltando: [e.message], contas: [] }))]);
   const autos = d.contas.flatMap((k) => k.automacoes.map((a) => ({ ...a, conta: k })));
   c.innerHTML = `<div class="cf-head"><div><h2>Automações do direct</h2><p>Quem comenta a palavra-chave no Reel ganha uma resposta no comentário e uma DM com botão. Tocou no botão, recebe o link da página (com UTM, a venda cai aqui). Se responder, a IA tira a dúvida e puxa para o link. Sem resposta, vai um acompanhamento dentro das 24 h.</p></div>
-    <div class="row"><button class="btn primary" id="auNova">${icon('plus')} Nova automação</button></div></div>
-    ${auStatus(st)}
+    <div class="row"><button class="btn" id="auConexao" title="${esc(auStatusOk(st) ? 'Conexão com a Meta: tudo certo' : 'Conexão com a Meta: ' + auFalta(st))}">${icon('cog')} Conexão${auStatusOk(st) ? '' : '<span class="au-ponto"></span>'}</button><button class="btn primary" id="auNova">${icon('plus')} Nova automação</button></div></div>
     <div class="section au-lista">${autos.map(auCard).join('') || `<div class="card empty"><h4>Nenhuma automação ainda</h4>Crie a primeira no botão "Nova automação".</div>`}</div>`;
-  $$('[data-copia]', c).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copia).then(() => toast('Copiado', 'ok'))));
-  $('#auInscrever', c)?.addEventListener('click', async (e) => {
-    e.target.disabled = true;
-    try {
-      const r = await api('/api/ig/inscrever', { body: {} });
-      const erros = [r.app?.erro && 'App: ' + r.app.erro, ...r.paginas.filter((p) => p.erro).map((p) => 'Página: ' + p.erro)].filter(Boolean);
-      toast(erros.length ? erros.join(' · ') : 'Webhook inscrito', erros.length ? 'err' : 'ok');
-      route();
-    } catch (err) { toast(err.message, 'err'); e.target.disabled = false; }
-  });
+  // 29/12 (Heitor): a conexao com a Meta fica num modal (botao Conexao), nao aberta na tela
+  $('#auConexao', c).onclick = () => {
+    const bg = modal('Conexão com a Meta', auStatus(st), { hideOk: true, wide: true });
+    $('.lt-modal', bg).style.maxWidth = '860px';
+    $$('[data-copia]', bg).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copia).then(() => toast('Copiado', 'ok'))));
+    $('#auInscrever', bg)?.addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        const r = await api('/api/ig/inscrever', { body: {} });
+        const erros = [r.app?.erro && 'App: ' + r.app.erro, ...r.paginas.filter((p) => p.erro).map((p) => 'Página: ' + p.erro)].filter(Boolean);
+        toast(erros.length ? erros.join(' · ') : 'Webhook inscrito', erros.length ? 'err' : 'ok');
+        bg.remove(); route();
+      } catch (err) { toast(err.message, 'err'); e.target.disabled = false; }
+    });
+  };
   $('#auNova', c).onclick = () => auEditor(null, d);
   for (const a of autos) {
     const el = $(`[data-auto="${a.id}"]`, c);
@@ -62,6 +66,8 @@ async function pageAutomacoes(c) {
   }
 }
 
+const auStatusOk = (st) => !st.erro && st.pronto && st.contas.every((k) => k.pronto);
+const auFalta = (st) => (st.erro ? st.erro : 'falta ' + [...st.faltando, ...st.contas.flatMap((k) => k.faltando)].join('; '));
 function auStatus(st) {
   if (st.erro) return `<div class="card section au-status"><h3>${icon('xis')} Conexão com a Meta</h3><div class="dim">${esc(st.erro)}</div></div>`;
   const perms = st.faltam_perms || [];
@@ -117,7 +123,7 @@ function auCard(a) {
       <label class="switch" title="${a.ativo ? 'Ligada' : 'Desligada'}"><input type="checkbox" data-liga ${a.ativo ? 'checked' : ''}><span></span></label>
     </div>
     <div class="row au-chips">${a.palavras.map((p) => `<span class="sm-chip">${esc(p)}</span>`).join('')}<span class="dim">· ${a.link_direto ? '<b>link direto na 1ª DM</b> · ' : ''}${a.produtos.length} produto(s) · IA ${a.ia_ativa ? 'ligada' : 'desligada'} · acompanhamento ${a.acomp_ativo ? `em ${String(a.acomp_horas).replace('.', ',')} h` : 'desligado'}</span></div>
-    ${k.alerta_mensagens ? `<div class="au-alerta"><b>${icon('xis')} Mensagens e cliques do direct não estão chegando (Acesso Avançado pendente)</b><div>${num(k.alerta_mensagens.dms)} DM(s) enviada(s) desde ${auQuando(k.alerta_mensagens.desde)} e nenhuma mensagem nem clique de botão chegou da Meta depois disso${k.alerta_mensagens.ultima_mensagem ? ` (a última foi ${auQuando(k.alerta_mensagens.ultima_mensagem)})` : ''}. Os comentários chegam, mas sem o Acesso Avançado de <code>instagram_manage_messages</code> a Meta só entrega o direct de quem tem função no app. Enquanto isso, use o <b>link direto</b> (a 1ª DM já vai com o botão do link) e peça o Acesso Avançado na Análise do App.</div></div>` : ''}
+    ${k.alerta_mensagens ? `<details class="au-alerta"><summary>${icon('xis')} Mensagens e cliques do direct não estão chegando (Acesso Avançado pendente)</summary><div>${num(k.alerta_mensagens.dms)} DM(s) enviada(s) desde ${auQuando(k.alerta_mensagens.desde)} e nenhuma mensagem nem clique de botão chegou da Meta depois disso${k.alerta_mensagens.ultima_mensagem ? ` (a última foi ${auQuando(k.alerta_mensagens.ultima_mensagem)})` : ''}. Os comentários chegam, mas sem o Acesso Avançado de <code>instagram_manage_messages</code> a Meta só entrega o direct de quem tem função no app. Enquanto isso, use o <b>link direto</b> (a 1ª DM já vai com o botão do link) e peça o Acesso Avançado na Análise do App.</div></details>` : ''}
     ${a.testadores?.length ? `<div class="au-sub"><b class="sm-down">Modo teste:</b> só ${a.testadores.map((x) => '@' + esc(x)).join(', ')} recebem</div>` : ''}
     <div class="au-sub">Últimos 30 dias ${a.faturamento ? `· <b>${money(a.faturamento)}</b> em vendas pelo direct` : ''}${a.atencao ? ` · <b class="sm-down">${a.atencao} conversa(s) pedem você</b>` : ''}${a.erros ? ` · <span class="sm-down">${a.erros} erro(s)</span>` : ''}</div>
     ${auFunil(a.funil, a.link_direto)}
