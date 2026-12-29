@@ -7,6 +7,7 @@ Object.assign(I, {
   envio: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
   zap: '<path d="M21 11.5a8.4 8.4 0 01-12.6 7.3L3 21l2.2-5.4A8.4 8.4 0 1121 11.5z"/>',
   carta: '<rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/>',
+  olhoWa: '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
 });
 Object.assign(PAGES, {
   whatsapp: { title: 'WhatsApp', icon: 'zap', render: pageWhatsapp },
@@ -40,6 +41,7 @@ async function pageWhatsapp(c) {
     };
     $('[data-editar]', el).onclick = () => waEditor(f, d);
     $('[data-testar]', el).onclick = () => waTeste(f);
+    $('[data-ver]', el).onclick = () => waVer(f);
     const ap = $('[data-apagar]', el);
     if (ap) ap.onclick = async () => {
       if (!confirm(`Apagar o fluxo "${f.nome}"?`)) return;
@@ -58,7 +60,7 @@ function waCard(f) {
     <div class="au-top"><label class="switch"><input type="checkbox" data-liga ${f.ativo ? 'checked' : ''}><span></span></label><div><b>${esc(f.nome)}</b><div class="au-sub">${f.produtos.map(esc).join(' · ')}</div></div></div>
     <div class="au-sub">Últimos 30 dias ${f.receita ? `· <b>${money(f.receita)}</b> em upsell` : ''}${f.erros ? ` · <span class="sm-down">${f.erros} erro(s)</span>` : ''}${f.modelo ? ` · modelo <code>${esc(f.modelo)}</code>` : ' · <b class="sm-down">sem modelo de isca</b>'}</div>
     <div class="au-funil">${linhas}</div>
-    <div class="row"><button class="btn sm" data-editar>${icon('lapis')} Editar</button><button class="btn sm" data-testar>${icon('play')} Testar</button>${f.ativo ? '' : `<button class="btn sm ghost danger" data-apagar>${icon('xis')} Apagar</button>`}</div>
+    <div class="row"><button class="btn sm" data-editar>${icon('lapis')} Editar</button><button class="btn sm" data-ver>${icon('olhoWa')} Ver</button><button class="btn sm" data-testar>${icon('play')} Testar</button>${f.ativo ? '' : `<button class="btn sm ghost danger" data-apagar>${icon('xis')} Apagar</button>`}</div>
   </div>`;
 }
 
@@ -120,6 +122,33 @@ async function waEditor(f, d) {
     sel.innerHTML = `<option value="">${ms.length ? 'escolha…' : 'nenhum modelo na conta (crie no Gerenciador do WhatsApp)'}</option>` + ms.map((t) => `<option value="${esc(t.name)}" data-l="${esc(t.language)}" ${t.name === v.modelo ? 'selected' : ''} ${t.status === 'APPROVED' ? '' : 'disabled'}>${esc(t.name)} · ${esc(t.category || '')} · ${esc(t.status)}</option>`).join('');
     sel.onchange = () => { const l = sel.selectedOptions[0]?.dataset.l; if (l) $('#wfIdioma', bg).value = l; };
   } catch (e) { sel.innerHTML = `<option value="${esc(v.modelo || '')}">${esc(v.modelo || 'conecte o WhatsApp primeiro')}</option>`; }
+}
+
+// previa das tres mensagens, como o cliente ve no WhatsApp
+function waVer(f) {
+  const ex = { nome: 'Maria', produto: f.produtos[0] || f.nome };
+  const txt = (s) => esc(String(s || '').replace(/\{nome\}/g, ex.nome).replace(/\{produto\}/g, ex.produto)).replace(/\n/g, '<br>');
+  const botao = (t, seta) => `<div style="border-top:1px solid #e3e3e3;margin:8px -9px -6px;padding:9px;text-align:center;color:#0a7cff;font-weight:600;font-size:14px">${seta ? '↗ ' : '↩ '}${esc(t)}</div>`;
+  const bolha = (corpo, img) => `<div style="background:#fff;color:#111;border-radius:10px;padding:6px 9px;max-width:300px;font-size:14px;line-height:1.38;box-shadow:0 1px 1px rgba(0,0,0,.15);overflow:hidden;flex-shrink:0;align-self:flex-start">${img ? `<img src="${esc(img)}" alt="" style="display:block;width:calc(100% + 18px);max-width:none;margin:-6px -9px 7px;max-height:230px;object-fit:cover">` : ''}${corpo}</div>`;
+  const resp = (t) => `<div style="flex-shrink:0;align-self:flex-end;background:#d9fdd3;color:#111;border-radius:10px;padding:6px 9px;font-size:14px;box-shadow:0 1px 1px rgba(0,0,0,.15)">${esc(t)}</div>`;
+  const nota = (t) => `<div style="flex-shrink:0;align-self:center;background:#fff8d6;color:#5b5326;border-radius:8px;padding:3px 10px;font-size:11.5px">${t}</div>`;
+  const bg = modal('Como o cliente vê · ' + f.nome, `<div id="wvChat" style="background:#efe7dd;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;max-height:62vh;overflow:auto">
+      ${nota('Compra aprovada · sai na hora')}
+      <div id="wvIsca" style="flex-shrink:0">${bolha('<span style="color:#888">carregando o modelo de isca…</span>')}</div>
+      ${resp('Receber meu acesso')}
+      ${nota('Cliente tocou no botão · entrega na hora')}
+      ${bolha(txt(f.msg_entrega) + (f.link_entrega ? botao(f.botao_entrega || 'Acessar', true) : ''))}
+      ${f.msg_upsell && f.upsell_url ? nota(Number(f.upsell_espera) ? `${Number(f.upsell_espera)} minuto(s) depois` : 'Logo em seguida') + bolha(txt(f.msg_upsell) + botao(f.botao_upsell || 'Quero ver', true), f.upsell_imagem) : nota('Este fluxo está sem upsell')}
+    </div>
+    <p class="dim" style="margin-top:10px">Exemplo com o nome "Maria". Os botões com ↗ abrem o link direto; o cliente não vê o endereço. ${f.link_entrega ? `Entrega: <code>${esc(f.link_entrega)}</code>.` : ''} ${f.upsell_url ? `Upsell: <code>${esc(f.upsell_url)}</code>.` : ''}</p>`, { hideOk: true });
+  api('/api/wa/conexao').then((cx) => {
+    const m = (cx.modelos || []).find((t) => t.name === f.modelo);
+    const comp = (m && m.components) || [];
+    const corpo = (comp.find((c) => c.type === 'BODY') || {}).text;
+    const bts = ((comp.find((c) => c.type === 'BUTTONS') || {}).buttons || []).map((b) => botao(b.text, b.type === 'URL')).join('');
+    const sit = m ? (m.status === 'APPROVED' ? '' : `<div style="color:#b45309;font-size:11.5px;margin-top:6px">modelo ${esc(m.status === 'PENDING' ? 'em análise na Meta' : m.status)}</div>`) : '';
+    $('#wvIsca', bg).innerHTML = bolha(corpo ? esc(corpo.replace(/\{\{1\}\}/g, ex.nome)).replace(/\n/g, '<br>') + bts + sit : `<span style="color:#888">${f.modelo ? 'Modelo "' + esc(f.modelo) + '" não encontrado na conta.' : 'Fluxo sem modelo de isca.'}</span>`);
+  }).catch(() => { $('#wvIsca', bg).innerHTML = bolha('<span style="color:#888">Não deu para ler o modelo de isca agora.</span>'); });
 }
 
 function waTeste(f) {
