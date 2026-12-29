@@ -548,6 +548,7 @@ route('POST', '/api/wa/fluxos', async (req, res, { user, body }) => send(res, 20
 route('PUT', '/api/wa/fluxos/:id', async (req, res, { user, params, body }) => send(res, 200, await disparos.salvarFluxo(user.id, body, Number(params.id))), { token: true });
 route('POST', '/api/wa/fluxos/:id/ligar', async (req, res, { user, params, body }) => send(res, 200, await disparos.ligarFluxo(user.id, Number(params.id), body.ativo !== false)), { token: true });
 route('DELETE', '/api/wa/fluxos/:id', async (req, res, { user, params }) => send(res, 200, await disparos.apagarFluxo(user.id, Number(params.id))), { token: true });
+route('POST', '/api/wa/fila', async (req, res, { body }) => send(res, 200, await disparos.filaPorToken(body.token)), { auth: false });
 route('POST', '/api/wa/teste', async (req, res, { user, body }) => send(res, 200, await disparos.testar(user.id, body)), { token: true });
 
 // Disparos > E-mail: eventos do Resend (funil de e-mail do OpenBot) e as metricas
@@ -663,6 +664,7 @@ async function rotina() {
   // Instagram primeiro: post com horario marcado nao pode esperar o sync do Meta
   out.push({ social: await social.rotina().catch((e) => ({ error: e.message })) });
   out.push({ igauto: await igauto.rotina().catch((e) => ({ error: e.message })) });
+  out.push({ wa: await disparos.filaUpsell().catch((e) => ({ error: e.message })) });
   for (const u of users) out.push(await meta.syncUser(u.user_id, 2).catch((e) => ({ error: e.message })));
   out.push({ regras: await regras.rodarTodas().catch((e) => ({ error: e.message })) });
   await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());

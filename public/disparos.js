@@ -88,7 +88,7 @@ function waConexao(k) {
 async function waEditor(f, d) {
   const novo = !f;
   const P = d.padrao;
-  const v = f || { nome: '', produtos: [], modelo: '', idioma: P.idioma, msg_entrega: P.msg_entrega, botao_entrega: P.botao_entrega, link_entrega: '', msg_upsell: P.msg_upsell, botao_upsell: P.botao_upsell, upsell_url: '', upsell_produtos: [] };
+  const v = f || { nome: '', produtos: [], modelo: '', idioma: P.idioma, msg_entrega: P.msg_entrega, botao_entrega: P.botao_entrega, link_entrega: '', msg_upsell: P.msg_upsell, botao_upsell: P.botao_upsell, upsell_url: '', upsell_produtos: [], upsell_imagem: '', upsell_espera: 5 };
   const bg = modal(novo ? 'Novo fluxo' : 'Editar fluxo', `
     <div class="field"><label>Nome do fluxo</label><input class="input" id="wfNome" value="${esc(v.nome)}" placeholder="Ex.: Pergolados"></div>
     <div class="field"><label>Produtos que disparam (um por linha, pode ser um pedaço do nome)</label><textarea class="input" id="wfProd" rows="2">${esc(v.produtos.join('\n'))}</textarea>
@@ -98,13 +98,15 @@ async function waEditor(f, d) {
     <small class="dim">O modelo tem uma variável no corpo, {{1}} = primeiro nome do cliente, e um botão de resposta rápida.</small>
     <div class="field section"><label>Mensagem de entrega (depois que o cliente responde) · use {nome} e {produto}</label><textarea class="input" id="wfEnt" rows="3">${esc(v.msg_entrega || '')}</textarea>
       <div class="row"><input class="input" id="wfEntB" maxlength="20" value="${esc(v.botao_entrega || '')}" style="max-width:200px" placeholder="texto do botão"><input class="input" id="wfEntL" value="${esc(v.link_entrega || '')}" placeholder="https:// link do produto (área de membros)"></div></div>
-    <div class="field"><label>Mensagem do upsell (vai logo depois da entrega) · vazio = sem upsell</label><textarea class="input" id="wfUp" rows="3">${esc(v.msg_upsell || '')}</textarea>
+    <div class="row"><div class="field" style="max-width:220px"><label>Upsell sai quantos minutos depois</label><input class="input" id="wfUpE" type="number" min="0" max="600" value="${esc(String(v.upsell_espera ?? 5))}"><small>0 = logo em seguida.</small></div>
+      <div class="field" style="flex:1"><label>Imagem do upsell (link https de um JPG ou PNG) · opcional</label><input class="input" id="wfUpI" value="${esc(v.upsell_imagem || '')}" placeholder="https://…/imagem.jpg"></div></div>
+    <div class="field"><label>Mensagem do upsell · vazio = sem upsell</label><textarea class="input" id="wfUp" rows="3">${esc(v.msg_upsell || '')}</textarea>
       <div class="row"><input class="input" id="wfUpB" maxlength="20" value="${esc(v.botao_upsell || '')}" style="max-width:200px" placeholder="texto do botão"><input class="input" id="wfUpL" value="${esc(v.upsell_url || '')}" placeholder="https:// página ou checkout do upsell"></div></div>
     <div class="field"><label>Produto do upsell (como aparece na venda, um por linha)</label><textarea class="input" id="wfUpP" rows="2">${esc(v.upsell_produtos.join('\n'))}</textarea><small>Quando esse cliente comprar um desses em até 7 dias, a venda conta para o fluxo.</small></div>
   `, {
     wide: true, okText: novo ? 'Criar (desligado)' : 'Salvar',
     onOk: async (m) => {
-      const body = { nome: $('#wfNome', m).value, produtos: $('#wfProd', m).value, modelo: $('#wfModelo', m).value, idioma: $('#wfIdioma', m).value, msg_entrega: $('#wfEnt', m).value, botao_entrega: $('#wfEntB', m).value, link_entrega: $('#wfEntL', m).value, msg_upsell: $('#wfUp', m).value, botao_upsell: $('#wfUpB', m).value, upsell_url: $('#wfUpL', m).value, upsell_produtos: $('#wfUpP', m).value };
+      const body = { nome: $('#wfNome', m).value, produtos: $('#wfProd', m).value, modelo: $('#wfModelo', m).value, idioma: $('#wfIdioma', m).value, msg_entrega: $('#wfEnt', m).value, botao_entrega: $('#wfEntB', m).value, link_entrega: $('#wfEntL', m).value, msg_upsell: $('#wfUp', m).value, botao_upsell: $('#wfUpB', m).value, upsell_url: $('#wfUpL', m).value, upsell_produtos: $('#wfUpP', m).value, upsell_imagem: $('#wfUpI', m).value, upsell_espera: $('#wfUpE', m).value };
       await api(novo ? '/api/wa/fluxos' : '/api/wa/fluxos/' + f.id, { method: novo ? 'POST' : 'PUT', body });
       toast('Salvo', 'ok'); route();
     },
