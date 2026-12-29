@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entregador Digital · Acesso aos seus produtos</title>
+<meta name="description" content="Entregador Digital: entrega automática e recuperação de acesso dos seus produtos digitais. Digite o e-mail da compra e receba o link.">
+<meta property="og:title" content="Entregador Digital">
+<meta property="og:description" content="Entrega automática e recuperação de acesso dos seus produtos digitais.">
+<meta property="og:image" content="/wa/entregador.png">
+<link rel="icon" href="/wa/entregador.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef3ff;color:#101828;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.topo{background:linear-gradient(160deg,#0b2a8f,#1d4ed8 60%,#2563eb);color:#fff;padding:34px 20px 74px;text-align:center}
+.topo img{width:92px;height:92px;display:block;margin:0 auto 6px}
+.topo h1{margin:0;font-size:30px;letter-spacing:-.4px}
+.topo p{margin:6px auto 0;max-width:440px;opacity:.92}
+main{max-width:520px;margin:-48px auto 0;padding:0 16px 40px}
+.cartao{background:#fff;border-radius:18px;padding:22px;box-shadow:0 10px 30px rgba(13,38,120,.12);margin-bottom:16px}
+.cartao h2{margin:0 0 4px;font-size:19px}
+.cartao p{margin:0 0 14px;color:#475467;font-size:15px}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:#344054}
+input{width:100%;padding:14px;border:1.5px solid #d0d5dd;border-radius:12px;font:inherit;outline:none}
+input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+button{width:100%;margin-top:12px;padding:14px;border:0;border-radius:12px;background:#1d4ed8;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+#saida{margin-top:14px;display:grid;gap:10px}
+.item{display:flex;align-items:center;gap:12px;border:1.5px solid #dbe4ff;background:#f5f8ff;border-radius:14px;padding:12px 14px}
+.item b{flex:1;min-width:0}
+.item a{flex:none;background:#16a34a;color:#fff;text-decoration:none;font-weight:700;padding:10px 16px;border-radius:10px}
+.aviso{background:#fff7e6;border:1.5px solid #fde3a7;color:#7a4b00;border-radius:12px;padding:12px 14px;font-size:14.5px}
+.erro{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+.passos{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+.passos li{display:flex;gap:12px;align-items:flex-start;font-size:15px;color:#344054}
+.passos span{flex:none;width:28px;height:28px;border-radius:50%;background:#e0e9ff;color:#1d4ed8;font-weight:700;display:grid;place-items:center;font-size:14px}
+.pe{text-align:center;font-size:13px;color:#667085;margin-top:8px}
+.pe a{color:#1d4ed8}
+.sel{user-select:all;font-weight:600;color:#101828}
+</style>
+</head>
+<body>
+<header class="topo">
+  <img src="/wa/entregador.png" alt="Entregador Digital">
+  <h1>Entregador Digital</h1>
+  <p>Entrega automática dos seus produtos digitais, pelo WhatsApp e por aqui.</p>
+</header>
+<main>
+  <section class="cartao">
+    <h2>Recupere o seu acesso</h2>
+    <p>Digite o e-mail que você usou na compra. Mostramos na hora o link de tudo o que está liberado para você.</p>
+    <form id="f" novalidate>
+      <label for="email">E-mail da compra</label>
+      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="seuemail@exemplo.com" required>
+      <button id="b" type="submit">Ver meus acessos</button>
+    </form>
+    <div id="saida" aria-live="polite"></div>
+  </section>
+  <section class="cartao">
+    <h2>Como funciona</h2>
+    <ul class="passos">
+      <li><span>1</span><div>Assim que o pagamento é aprovado, o Entregador Digital envia uma mensagem no seu WhatsApp.</div></li>
+      <li><span>2</span><div>Você toca no botão e recebe o acesso ao seu material, direto no aplicativo.</div></li>
+      <li><span>3</span><div>Perdeu a mensagem ou trocou de celular? É só digitar o seu e-mail aqui em cima.</div></li>
+    </ul>
+  </section>
+  <section class="cartao">
+    <h2>Precisa de ajuda?</h2>
+    <p style="margin:0">Escreva para <span class="sel">suportedigitalht@gmail.com</span> informando o e-mail da compra. Para parar de receber mensagens no WhatsApp, responda <b>SAIR</b> na conversa.</p>
+  </section>
+  <p class="pe">Entregador Digital · <a href="/privacidade">Privacidade</a> · <a href="/termos">Termos</a></p>
+</main>
+<script>
+(function () {
+  var f = document.getElementById('f'), b = document.getElementById('b'), s = document.getElementById('saida');
+  function caixa(classe, texto) { var d = document.createElement('div'); d.className = classe; d.textContent = texto; return d; }
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = document.getElementById('email').value.trim();
+    s.textContent = '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { s.append(caixa('aviso erro', 'Digite o e-mail que você usou na compra.')); return; }
+    b.disabled = true; b.textContent = 'Procurando…';
+    fetch('/api/entregador', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.erro || d.error) { s.append(caixa('aviso erro', d.erro || d.error)); return; }
+        (d.acessos || []).forEach(function (a) {
+          if (!/^https:\/\//.test(a.url)) return;
+          var item = document.createElement('div'); item.className = 'item';
+          var n = document.createElement('b'); n.textContent = a.nome;
+          var l = document.createElement('a'); l.href = a.url; l.target = '_blank'; l.rel = 'noopener'; l.textContent = 'Acessar';
+          item.append(n, l); s.append(item);
+        });
+        if ((d.acessos || []).length) s.append(caixa('aviso', 'No aplicativo, entre com este mesmo e-mail. Tudo o que você comprou aparece em "Meus produtos".'));
+        if (d.outros) s.append(caixa('aviso', 'Você também tem compra de um material que é entregue por e-mail. Procure pela mensagem de acesso na sua caixa de entrada e no spam, ou fale com o suporte.'));
+        if (!(d.acessos || []).length && !d.outros) s.append(caixa('aviso', 'Não encontramos compra aprovada com este e-mail. Confira se é o mesmo da compra. Se pagou por Pix agora, espere 2 minutos e tente de novo.'));
+      })
+      .catch(function () { s.append(caixa('aviso erro', 'Não deu para consultar agora. Tente de novo em instantes.')); })
+      .then(function () { b.disabled = false; b.textContent = 'Ver meus acessos'; });
+  });
+})();
+</script>
+</body>
+</html>

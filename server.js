@@ -16,6 +16,7 @@ const reset = require('./lib/reset');
 const social = require('./lib/social');
 const igauto = require('./lib/igauto');
 const disparos = require('./lib/disparos');
+const entregador = require('./lib/entregador');
 const emails = require('./lib/emails');
 const regras = require('./lib/regras');
 const demo = require('./lib/demo');
@@ -474,6 +475,13 @@ for (const [rota, arq] of [['/privacidade', 'privacidade'], ['/termos', 'termos'
     res.end(fs.readFileSync(path.join(PUBLIC_DIR, 'legal', arq + '.html')));
   }, { auth: false });
 }
+
+// Entregador Digital: pagina publica do WhatsApp (o cliente digita o e-mail da compra e recebe o link de acesso)
+route('GET', '/entregador', async (req, res) => {
+  res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'public, max-age=300' });
+  res.end(fs.readFileSync(path.join(PUBLIC_DIR, 'legal', 'entregador.html')));
+}, { auth: false });
+route('POST', '/api/entregador', async (req, res, { body }) => send(res, 200, await entregador.acessos(body.email, String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim())), { auth: false });
 
 // Automacoes do Instagram ("ManyChat proprio"): comentou a palavra -> resposta publica + DM com botao -> link com UTM -> IA
 // Webhook da Meta (Instagram com Login do Facebook): GET = verificacao; POST = eventos assinados com o App Secret
