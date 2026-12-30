@@ -135,7 +135,7 @@ function waVer(f) {
   const bg = modal('Como o cliente vê · ' + f.nome, `<div id="wvChat" style="background:#efe7dd;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;max-height:62vh;overflow:auto">
       ${nota('Compra aprovada · sai na hora')}
       <div id="wvIsca" style="flex-shrink:0">${bolha('<span style="color:#888">carregando o modelo de isca…</span>')}</div>
-      ${resp('Receber meu acesso')}
+      <div id="wvResp" style="flex-shrink:0;align-self:flex-end">${resp('Receber meu acesso')}</div>
       ${nota('Cliente tocou no botão · entrega na hora')}
       ${bolha(txt(f.msg_entrega) + (f.link_entrega ? botao(f.botao_entrega || 'Acessar', true) : ''))}
       ${f.msg_upsell && f.upsell_url ? nota(Number(f.upsell_espera) ? `${Number(f.upsell_espera)} minuto(s) depois` : 'Logo em seguida') + bolha(txt(f.msg_upsell) + botao(f.botao_upsell || 'Quero ver', true), f.upsell_imagem) : nota('Este fluxo está sem upsell')}
@@ -146,6 +146,8 @@ function waVer(f) {
     const comp = (m && m.components) || [];
     const corpo = (comp.find((c) => c.type === 'BODY') || {}).text;
     const bts = ((comp.find((c) => c.type === 'BUTTONS') || {}).buttons || []).map((b) => botao(b.text, b.type === 'URL')).join('');
+    const qr = ((comp.find((x) => x.type === 'BUTTONS') || {}).buttons || []).find((x) => x.type === 'QUICK_REPLY');
+    if (qr) $('#wvResp', bg).innerHTML = resp(qr.text);
     const sit = m ? (m.status === 'APPROVED' ? '' : `<div style="color:#b45309;font-size:11.5px;margin-top:6px">modelo ${esc(m.status === 'PENDING' ? 'em análise na Meta' : m.status)}</div>`) : '';
     $('#wvIsca', bg).innerHTML = bolha(corpo ? esc(corpo.replace(/\{\{1\}\}/g, ex.nome)).replace(/\n/g, '<br>') + bts + sit : `<span style="color:#888">${f.modelo ? 'Modelo "' + esc(f.modelo) + '" não encontrado na conta.' : 'Fluxo sem modelo de isca.'}</span>`);
   }).catch(() => { $('#wvIsca', bg).innerHTML = bolha('<span style="color:#888">Não deu para ler o modelo de isca agora.</span>'); });
