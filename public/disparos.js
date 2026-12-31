@@ -125,6 +125,26 @@ async function waEditor(f, d) {
 }
 
 // previa das tres mensagens, como o cliente ve no WhatsApp
+// Rascunho do funil depois do upsell 1. SO A PREVIA do botao Ver usa isto: o envio (lib/disparos.js) ainda para no upsell 1.
+const WA_PROJETA = (cena, img) => ({ nome: 'ArqViva Projeta', img, msg: `{nome}, uma última coisa, antes de você comprar o material 👀\n\nJá pensou em ver ${cena} na foto da sua própria casa, antes de começar a obra?\n\nÉ só mandar uma foto. Toca aqui para ver como funciona 👇` });
+const WA_FUNIL = {
+  moveis: { pack: 'Super Pack 365', de: '28,90', por: '17,90', down: '365 projetos de móveis para fazer em casa', lembImg: 'lembrete-moveis', downImg: 'downsell-moveis',
+    lemb: '{nome}, você chegou a ver? 👀\n\nA mesma sala, antes e depois, com móveis que dá para fazer em casa.\n\nQuer que eu te mostre?' },
+  piscina: { pack: 'Kit Área de Lazer', de: '29,90', por: '18,90', down: 'os projetos para deixar a área em volta da piscina pronta', lembImg: 'lembrete-piscina', downImg: 'downsell-piscina',
+    lemb: '{nome}, você chegou a ver? 👀\n\nOlha como fica a piscina à noite quando a área em volta também é pensada.\n\nQuer que eu te mostre?' },
+  bebidas: { pack: 'Super Pack 365 Bebidas', de: '19,90', por: '12,90', down: '365 receitas de bebidas para fazer em casa', lembImg: 'lembrete-bebidas', downImg: 'downsell-bebidas',
+    lemb: '{nome}, você chegou a ver? 👀\n\nSangria, ponche, drink, batida: tem uma receita para cada dia do ano.\n\nQuer que eu te mostre?' },
+};
+function waFunil(f) {
+  const u = f.upsell_url || '';
+  if (/alvenaria-upsell/.test(u)) return { ...WA_FUNIL.moveis, up2: WA_PROJETA('o móvel pronto', 'up2-moveis') };
+  if (/gesso-upsell/.test(u)) return { ...WA_FUNIL.moveis, up2: WA_PROJETA('o móvel pronto', 'up2-gesso') };
+  if (/piscina-upsell/.test(u)) return { ...WA_FUNIL.piscina, up2: WA_PROJETA('o quintal pronto', 'up2-piscina') };
+  if (/bebidas-upsell.*\/cerveja/.test(u)) return { ...WA_FUNIL.bebidas, up2: { nome: '+100 Receitas de Vinho Caseiro (R$ 17,90)', img: 'up2-cerveja', msg: '{nome}, uma última coisa 🍷\n\nSabia que dá para fazer vinho de fruta no mesmo garrafão da cerveja?\n\nSão 100 receitas, uma por página. Toca aqui para ver 👇' } };
+  if (/bebidas-upsell.*\/vinho/.test(u)) return { ...WA_FUNIL.bebidas, up2: { nome: '+100 Receitas de Cerveja Artesanal (R$ 14,90)', img: 'up2-vinho', msg: '{nome}, uma última coisa 🍺\n\nSabia que dá para fazer cerveja no mesmo garrafão do vinho?\n\nSão 100 receitas com ingredientes de mercado. Toca aqui para ver 👇' } };
+  return null;
+}
+
 function waVer(f) {
   const ex = { nome: 'Maria', produto: f.produtos[0] || f.nome };
   const txt = (s) => esc(String(s || '').replace(/\{nome\}/g, ex.nome).replace(/\{produto\}/g, ex.produto)).replace(/\n/g, '<br>');
@@ -132,15 +152,39 @@ function waVer(f) {
   const bolha = (corpo, img) => `<div style="background:#fff;color:#111;border-radius:10px;padding:6px 9px;max-width:300px;font-size:14px;line-height:1.38;box-shadow:0 1px 1px rgba(0,0,0,.15);overflow:hidden;flex-shrink:0;align-self:flex-start">${img ? `<img src="${esc(img)}" alt="" style="display:block;width:calc(100% + 18px);max-width:none;margin:-6px -9px 7px;max-height:230px;object-fit:cover">` : ''}${corpo}</div>`;
   const resp = (t) => `<div style="flex-shrink:0;align-self:flex-end;background:#d9fdd3;color:#111;border-radius:10px;padding:6px 9px;font-size:14px;box-shadow:0 1px 1px rgba(0,0,0,.15)">${esc(t)}</div>`;
   const nota = (t) => `<div style="flex-shrink:0;align-self:center;background:#fff8d6;color:#5b5326;border-radius:8px;padding:3px 10px;font-size:11.5px">${t}</div>`;
-  const bg = modal('Como o cliente vê · ' + f.nome, `<div id="wvChat" style="background:#efe7dd;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;max-height:62vh;overflow:auto">
+  const F = f.msg_upsell && f.upsell_url ? waFunil(f) : null;
+  const foto = (n) => '/wa/' + n + '.jpg';
+  const caminhos = F && {
+    nao: { rot: 'Não abriu', html: () => nota('2 horas depois · não abriu o upsell 1') + bolha(txt(F.lemb) + botao('Quero ver') + botao('Agora não'), foto(F.lembImg))
+      + nota('Se tocar em "Quero ver"') + resp('Quero ver') + bolha(txt('Aqui está, {nome} 👇') + botao('Abrir agora', true))
+      + nota('Se tocar em "Agora não": não recebe mais ofertas') + nota('Se não tocar em nada · 20 horas depois do acesso')
+      + bolha(txt(`{nome}, última mensagem sobre isso, prometo 😊\n\nConsegui um desconto no ${F.pack}: ${F.down}, de R$\u00a0${F.de} por R$\u00a0${F.por}.`) + botao('Ver com desconto', true), foto(F.downImg)) },
+    abriu: { rot: 'Abriu e não comprou', html: () => nota('1 hora depois do clique · não comprou') + bolha(txt(`{nome}, ainda dá tempo 😊\n\nConsegui uma condição melhor para você: ${F.down}, de R$\u00a0${F.de} por R$\u00a0${F.por}.`) + botao('Ver com desconto', true), foto(F.downImg))
+      + nota('Não comprou: para aqui') },
+    comprou: { rot: 'Comprou', html: () => nota('Comprou o upsell 1 ou o downsell · na hora') + bolha(txt(`Compra confirmada, {nome}! 🎉\n\nO acesso ao ${F.pack} vai para o e-mail da compra.`))
+      + nota('10 minutos depois · upsell 2: ' + esc(F.up2.nome)) + bolha(txt(F.up2.msg) + botao('Quero ver', true), foto(F.up2.img)) + nota('Fim do funil') },
+  };
+  const bg = modal('Como o cliente vê · ' + f.nome, `<div id="wvChat" style="background:#efe7dd;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;max-height:58vh;overflow:auto">
       ${nota('Compra aprovada · sai na hora')}
       <div id="wvIsca" style="flex-shrink:0">${bolha('<span style="color:#888">carregando o modelo de isca…</span>')}</div>
       <div id="wvResp" style="flex-shrink:0;align-self:flex-end">${resp('Receber meu acesso')}</div>
       ${nota('Cliente tocou no botão · entrega na hora')}
       ${bolha(txt(f.msg_entrega) + (f.link_entrega ? botao(f.botao_entrega || 'Acessar', true) : ''))}
       ${f.msg_upsell && f.upsell_url ? nota(Number(f.upsell_espera) ? `${Number(f.upsell_espera)} minuto(s) depois` : 'Logo em seguida') + bolha(txt(f.msg_upsell) + botao(f.botao_upsell || 'Quero ver', true), f.upsell_imagem) : nota('Este fluxo está sem upsell')}
+      ${F ? '<div id="wvCam" style="display:flex;flex-direction:column;gap:9px;flex-shrink:0"></div>' : ''}
     </div>
+    ${F ? `<div style="margin-top:12px"><small class="dim">E depois do upsell 1? Escolha o que o cliente fez:</small><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${Object.entries(caminhos).map(([k, v]) => `<button type="button" class="btn sm" data-cam="${k}">${v.rot}</button>`).join('')}</div>
+    <small class="dim" style="display:block;margin-top:8px">Rascunho: o que vem depois do upsell 1 ainda não é enviado para ninguém.</small></div>` : ''}
     <p class="dim" style="margin-top:10px">Exemplo com o nome "Maria". Os botões com ↗ abrem o link direto; o cliente não vê o endereço. ${f.link_entrega ? `Entrega: <code>${esc(f.link_entrega)}</code>.` : ''} ${f.upsell_url ? `Upsell: <code>${esc(f.upsell_url)}</code>.` : ''}</p>`, { hideOk: true });
+  if (F) {
+    const abre = (k, rola) => {
+      $('#wvCam', bg).innerHTML = caminhos[k].html();
+      $$('[data-cam]', bg).forEach((b) => b.classList.toggle('primary', b.dataset.cam === k));
+      if (rola) { const ch = $('#wvChat', bg); ch.scrollTop += $('#wvCam', bg).getBoundingClientRect().top - ch.getBoundingClientRect().top - 10; }
+    };
+    $$('[data-cam]', bg).forEach((b) => (b.onclick = () => abre(b.dataset.cam, true)));
+    abre('nao');
+  }
   api('/api/wa/conexao').then((cx) => {
     const m = (cx.modelos || []).find((t) => t.name === f.modelo);
     const comp = (m && m.components) || [];
