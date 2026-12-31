@@ -673,6 +673,7 @@ async function rotina() {
   out.push({ social: await social.rotina().catch((e) => ({ error: e.message })) });
   out.push({ igauto: await igauto.rotina().catch((e) => ({ error: e.message })) });
   out.push({ wa: await disparos.filaUpsell().catch((e) => ({ error: e.message })) });
+  out.push({ wa_depois: await disparos.filaDepois().catch((e) => ({ error: e.message })) });
   for (const u of users) out.push(await meta.syncUser(u.user_id, 2).catch((e) => ({ error: e.message })));
   out.push({ regras: await regras.rodarTodas().catch((e) => ({ error: e.message })) });
   await db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());

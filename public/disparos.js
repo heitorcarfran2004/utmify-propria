@@ -14,8 +14,8 @@ Object.assign(PAGES, {
   email: { title: 'E-mail', icon: 'carta', render: pageEmailDisparos, filters: true },
 });
 
-const WA_ETAPAS = { total: 'Compras', isca: 'Isca enviada', entregue: 'Entregue', lida: 'Lida', respondeu: 'Respondeu', entrega: 'Produto enviado', upsell: 'Upsell enviado', clique: 'Clicou no upsell', venda: 'Comprou o upsell' };
-const WA_ETAPA_CONTATO = { novo: 'Na fila', isca: 'Aguardando resposta', respondeu: 'Respondeu', entregue: 'Produto enviado', upsell: 'Upsell enviado', venda: 'Comprou o upsell' };
+const WA_ETAPAS = { total: 'Compras', isca: 'Isca enviada', entregue: 'Entregue', lida: 'Lida', respondeu: 'Respondeu', entrega: 'Produto enviado', upsell: 'Upsell enviado', clique: 'Clicou no upsell', lembrete: 'Lembrete enviado', downsell: 'Downsell enviado', venda: 'Comprou upsell ou downsell', up2: 'Upsell 2 enviado', venda2: 'Comprou o upsell 2' };
+const WA_ETAPA_CONTATO = { novo: 'Na fila', isca: 'Aguardando resposta', respondeu: 'Respondeu', entregue: 'Produto enviado', upsell: 'Upsell enviado', lembrete: 'Lembrete enviado', downsell: 'Downsell enviado', up2: 'Upsell 2 enviado', venda: 'Comprou o upsell' };
 const waQuando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 const waCheck = (ok, txt, sub = '') => `<li class="${ok ? 'ok' : 'falta'}">${icon(ok ? 'ok' : 'xis')}<div><b>${txt}</b>${sub ? `<small>${sub}</small>` : ''}</div></li>`;
 const waCopia = (rot, val) => `<div class="au-copy"><span>${esc(rot)}</span><code>${esc(val)}</code><button class="btn sm" data-copia="${esc(val)}">Copiar</button></div>`;
@@ -125,26 +125,6 @@ async function waEditor(f, d) {
 }
 
 // previa das tres mensagens, como o cliente ve no WhatsApp
-// Rascunho do funil depois do upsell 1. SO A PREVIA do botao Ver usa isto: o envio (lib/disparos.js) ainda para no upsell 1.
-const WA_PROJETA = (cena, img) => ({ nome: 'ArqViva Projeta', img, msg: `{nome}, uma última coisa, antes de você comprar o material 👀\n\nJá pensou em ver ${cena} na foto da sua própria casa, antes de começar a obra?\n\nÉ só mandar uma foto. Toca aqui para ver como funciona 👇` });
-const WA_FUNIL = {
-  moveis: { pack: 'Super Pack 365', de: '28,90', por: '17,90', down: '365 projetos de móveis para fazer em casa', downImg: 'downsell-moveis-v2',
-    lemb: 'É sobre aquilo de mobiliar a casa inteira gastando quase nada.' },
-  piscina: { pack: 'Kit Área de Lazer', de: '29,90', por: '18,90', down: 'os projetos para deixar a área em volta da piscina pronta', downImg: 'downsell-piscina-v2',
-    lemb: 'É sobre a área em volta da piscina, o detalhe que faz ela parecer de casa de revista.' },
-  bebidas: { pack: 'Super Pack 365 Bebidas', de: '19,90', por: '12,90', down: '365 receitas de bebidas para fazer em casa', downImg: 'downsell-bebidas-v2',
-    lemb: 'É sobre as outras bebidas que dá para fazer em casa, uma para cada época do ano.' },
-};
-function waFunil(f) {
-  const u = f.upsell_url || '';
-  if (/alvenaria-upsell/.test(u)) return { ...WA_FUNIL.moveis, up2: WA_PROJETA('o móvel pronto', 'up2-moveis') };
-  if (/gesso-upsell/.test(u)) return { ...WA_FUNIL.moveis, up2: WA_PROJETA('o móvel pronto', 'up2-gesso') };
-  if (/piscina-upsell/.test(u)) return { ...WA_FUNIL.piscina, up2: WA_PROJETA('o quintal pronto', 'up2-piscina') };
-  if (/bebidas-upsell.*\/cerveja/.test(u)) return { ...WA_FUNIL.bebidas, up2: { nome: '+100 Receitas de Vinho Caseiro (R$ 17,90)', img: 'up2-cerveja', msg: '{nome}, uma última coisa 🍷\n\nSabia que dá para fazer vinho de fruta no mesmo garrafão da cerveja?\n\nSão 100 receitas, uma por página. Toca aqui para ver 👇' } };
-  if (/bebidas-upsell.*\/vinho/.test(u)) return { ...WA_FUNIL.bebidas, up2: { nome: '+100 Receitas de Cerveja Artesanal (R$ 14,90)', img: 'up2-vinho', msg: '{nome}, uma última coisa 🍺\n\nSabia que dá para fazer cerveja no mesmo garrafão do vinho?\n\nSão 100 receitas com ingredientes de mercado. Toca aqui para ver 👇' } };
-  return null;
-}
-
 function waVer(f) {
   const ex = { nome: 'Maria', produto: f.produtos[0] || f.nome };
   const txt = (s) => esc(String(s || '').replace(/\{nome\}/g, ex.nome).replace(/\{produto\}/g, ex.produto)).replace(/\n/g, '<br>');
@@ -152,19 +132,19 @@ function waVer(f) {
   const bolha = (corpo, img) => `<div style="background:#fff;color:#111;border-radius:10px;padding:6px 9px;max-width:300px;font-size:14px;line-height:1.38;box-shadow:0 1px 1px rgba(0,0,0,.15);overflow:hidden;flex-shrink:0;align-self:flex-start">${img ? `<img src="${esc(img)}" alt="" style="display:block;width:calc(100% + 18px);max-width:none;margin:-6px -9px 7px;max-height:230px;object-fit:cover">` : ''}${corpo}</div>`;
   const resp = (t) => `<div style="flex-shrink:0;align-self:flex-end;background:#d9fdd3;color:#111;border-radius:10px;padding:6px 9px;font-size:14px;box-shadow:0 1px 1px rgba(0,0,0,.15)">${esc(t)}</div>`;
   const nota = (t) => `<div style="flex-shrink:0;align-self:center;background:#fff8d6;color:#5b5326;border-radius:8px;padding:3px 10px;font-size:11.5px">${t}</div>`;
-  const F = f.msg_upsell && f.upsell_url ? waFunil(f) : null;
-  const foto = (n) => '/wa/' + n + '.jpg';
+  const F = f.msg_upsell && f.upsell_url ? f.depois : null; // textos do banco: a previa mostra o que o envio manda
+  const up2 = (abertura) => bolha(txt(F.up2.msg.replace('{abertura}', abertura)) + botao(F.up2.botao || 'Quero ver', true), F.up2.imagem);
   const caminhos = F && {
     // nao viu a opcao 1: um lembrete urgente DELA; continuou sem ver, desiste e oferece a opcao 2 (nunca desconto do que a pessoa nao viu)
     nao: { rot: 'Não abriu', html: () => nota('2 horas depois · lembrete da mesma opção 1')
-      + bolha(txt(`{nome}, você ainda não viu o que eu separei para você 👀\n\n${F.lemb}\n\n⏳ Só fica reservado por mais algumas horas. Depois disso eu não mando de novo.`) + botao('Quero ver agora') + botao('Não quero'), f.upsell_imagem)
+      + bolha(txt(F.lembrete.msg) + botao('Quero ver agora') + botao('Não quero'), f.upsell_imagem)
       + nota('Se tocar em "Quero ver agora"') + resp('Quero ver agora') + bolha(txt('Aqui está, {nome} 👇') + botao('Abrir agora', true))
       + nota('Se tocar em "Não quero" ou não responder: desiste da opção 1')
-      + nota('20 horas depois do acesso · opção 2: ' + esc(F.up2.nome)) + bolha(txt(F.up2.msg.replace('uma última coisa', 'agora outra coisa')) + botao('Quero ver', true), foto(F.up2.img)) + nota('Fim do funil') },
-    abriu: { rot: 'Abriu e não comprou', html: () => nota('1 hora depois do clique · não comprou') + bolha(txt(`{nome}, ainda dá tempo 😊\n\nConsegui uma condição melhor para você: ${F.down}, de R$\u00a0${F.de} por R$\u00a0${F.por}.`) + botao('Ver com desconto', true), foto(F.downImg))
-      + nota('Não comprou: para aqui') },
-    comprou: { rot: 'Comprou', html: () => nota('Comprou o upsell 1 ou o downsell · na hora') + bolha(txt(`Compra confirmada, {nome}! 🎉\n\nO acesso ao ${F.pack} vai para o e-mail da compra.`))
-      + nota('10 minutos depois · upsell 2: ' + esc(F.up2.nome)) + bolha(txt(F.up2.msg) + botao('Quero ver', true), foto(F.up2.img)) + nota('Fim do funil') },
+      + nota('20 horas depois do acesso · opção 2: ' + esc(F.up2.nome)) + up2('agora outra coisa') + nota('Fim do funil') },
+    abriu: { rot: 'Abriu e não comprou', html: () => nota('1 hora depois do clique · não comprou') + bolha(txt(F.downsell.msg) + botao(F.downsell.botao || 'Ver com desconto', true), F.downsell.imagem)
+      + nota('Não comprou · 20 horas depois do acesso · opção 2: ' + esc(F.up2.nome)) + up2('agora outra coisa') + nota('Fim do funil') },
+    comprou: { rot: 'Comprou', html: () => nota('Comprou o upsell 1 ou o downsell · na hora') + bolha(txt(F.comprou))
+      + nota('10 minutos depois · upsell 2: ' + esc(F.up2.nome)) + up2('uma última coisa') + nota('Fim do funil') },
   };
   const bg = modal('Como o cliente vê · ' + f.nome, `<div id="wvChat" style="background:#efe7dd;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;max-height:58vh;overflow:auto">
       ${nota('Compra aprovada · sai na hora')}
@@ -176,7 +156,7 @@ function waVer(f) {
       ${F ? '<div id="wvCam" style="display:flex;flex-direction:column;gap:9px;flex-shrink:0"></div>' : ''}
     </div>
     ${F ? `<div style="margin-top:12px"><small class="dim">E depois do upsell 1? Escolha o que o cliente fez:</small><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${Object.entries(caminhos).map(([k, v]) => `<button type="button" class="btn sm" data-cam="${k}">${v.rot}</button>`).join('')}</div>
-    <small class="dim" style="display:block;margin-top:8px">Rascunho: o que vem depois do upsell 1 ainda não é enviado para ninguém.</small></div>` : ''}
+    <small class="dim" style="display:block;margin-top:8px">${f.ativo ? 'Fluxo ligado: é isso que os clientes recebem.' : 'Fluxo desligado: ninguém recebe até você ligar.'}</small></div>` : ''}
     <p class="dim" style="margin-top:10px">Exemplo com o nome "Maria". Os botões com ↗ abrem o link direto; o cliente não vê o endereço. ${f.link_entrega ? `Entrega: <code>${esc(f.link_entrega)}</code>.` : ''} ${f.upsell_url ? `Upsell: <code>${esc(f.upsell_url)}</code>.` : ''}</p>`, { hideOk: true });
   if (F) {
     const abre = (k, rola) => {
@@ -200,7 +180,7 @@ function waVer(f) {
 }
 
 function waTeste(f) {
-  modal('Testar o fluxo', `<p class="dim">Vai a isca para o número abaixo. Responda no WhatsApp e confira se chegam o produto e o upsell. Não conta nos números.</p>
+  modal('Testar o fluxo', `<p class="dim">Vai a isca para o número abaixo. Toque no botão que chegar no WhatsApp e siga a conversa. No teste as esperas são curtas: upsell em 1 minuto, lembrete ou downsell em 2 e upsell 2 em 3. Não conta nos números.</p>
     <div class="field"><label>Seu WhatsApp (DDD + número)</label><input class="input" id="wtTel" inputmode="tel" value="${esc(store.get('wa_teste_tel', ''))}" placeholder="17 99999-9999"></div>
     <div class="field"><label>Nome</label><input class="input" id="wtNome" value="Heitor"></div>`, {
     okText: 'Enviar isca',

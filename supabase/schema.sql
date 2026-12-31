@@ -286,4 +286,18 @@ create index if not exists idx_email_envios on tracker.email_envios(user_id, cre
 alter table tracker.wa_fluxos add column if not exists upsell_imagem text;
 alter table tracker.wa_fluxos add column if not exists upsell_espera bigint not null default 5;
 alter table tracker.wa_contatos add column if not exists upsell_apos text;
+-- funil depois do upsell 1 (lembrete, downsell, upsell 2)
+alter table tracker.wa_fluxos add column if not exists depois text;
+alter table tracker.wa_contatos add column if not exists venda2_valor bigint;
+alter table tracker.wa_contatos add column if not exists prox text;
+alter table tracker.wa_contatos add column if not exists prox_em text;
+alter table tracker.wa_contatos add column if not exists janela_em text;
+alter table tracker.wa_contatos add column if not exists lembrete_em text;
+alter table tracker.wa_contatos add column if not exists ver_em text;
+alter table tracker.wa_contatos add column if not exists downsell_em text;
+alter table tracker.wa_contatos add column if not exists down_clique_em text;
+alter table tracker.wa_contatos add column if not exists up2_em text;
+alter table tracker.wa_contatos add column if not exists up2_clique_em text;
+alter table tracker.wa_contatos add column if not exists venda2_em text;
+create index if not exists idx_wa_contatos_prox on tracker.wa_contatos(prox_em) where prox_em is not null;
 create index if not exists idx_wa_contatos_apos on tracker.wa_contatos(upsell_apos) where upsell_apos is not null;
