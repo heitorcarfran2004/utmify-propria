@@ -128,12 +128,12 @@ async function waEditor(f, d) {
 // Rascunho do funil depois do upsell 1. SO A PREVIA do botao Ver usa isto: o envio (lib/disparos.js) ainda para no upsell 1.
 const WA_PROJETA = (cena, img) => ({ nome: 'ArqViva Projeta', img, msg: `{nome}, uma última coisa, antes de você comprar o material 👀\n\nJá pensou em ver ${cena} na foto da sua própria casa, antes de começar a obra?\n\nÉ só mandar uma foto. Toca aqui para ver como funciona 👇` });
 const WA_FUNIL = {
-  moveis: { pack: 'Super Pack 365', de: '28,90', por: '17,90', down: '365 projetos de móveis para fazer em casa', lembImg: 'lembrete-moveis', downImg: 'downsell-moveis',
-    lemb: '{nome}, você chegou a ver? 👀\n\nA mesma sala, antes e depois, com móveis que dá para fazer em casa.\n\nQuer que eu te mostre?' },
-  piscina: { pack: 'Kit Área de Lazer', de: '29,90', por: '18,90', down: 'os projetos para deixar a área em volta da piscina pronta', lembImg: 'lembrete-piscina', downImg: 'downsell-piscina',
-    lemb: '{nome}, você chegou a ver? 👀\n\nOlha como fica a piscina à noite quando a área em volta também é pensada.\n\nQuer que eu te mostre?' },
-  bebidas: { pack: 'Super Pack 365 Bebidas', de: '19,90', por: '12,90', down: '365 receitas de bebidas para fazer em casa', lembImg: 'lembrete-bebidas', downImg: 'downsell-bebidas',
-    lemb: '{nome}, você chegou a ver? 👀\n\nSangria, ponche, drink, batida: tem uma receita para cada dia do ano.\n\nQuer que eu te mostre?' },
+  moveis: { pack: 'Super Pack 365', de: '28,90', por: '17,90', down: '365 projetos de móveis para fazer em casa', downImg: 'downsell-moveis-v2',
+    lemb: 'É sobre aquilo de mobiliar a casa inteira gastando quase nada.' },
+  piscina: { pack: 'Kit Área de Lazer', de: '29,90', por: '18,90', down: 'os projetos para deixar a área em volta da piscina pronta', downImg: 'downsell-piscina-v2',
+    lemb: 'É sobre a área em volta da piscina, o detalhe que faz ela parecer de casa de revista.' },
+  bebidas: { pack: 'Super Pack 365 Bebidas', de: '19,90', por: '12,90', down: '365 receitas de bebidas para fazer em casa', downImg: 'downsell-bebidas-v2',
+    lemb: 'É sobre as outras bebidas que dá para fazer em casa, uma para cada época do ano.' },
 };
 function waFunil(f) {
   const u = f.upsell_url || '';
@@ -155,10 +155,12 @@ function waVer(f) {
   const F = f.msg_upsell && f.upsell_url ? waFunil(f) : null;
   const foto = (n) => '/wa/' + n + '.jpg';
   const caminhos = F && {
-    nao: { rot: 'Não abriu', html: () => nota('2 horas depois · não abriu o upsell 1') + bolha(txt(F.lemb) + botao('Quero ver') + botao('Agora não'), foto(F.lembImg))
-      + nota('Se tocar em "Quero ver"') + resp('Quero ver') + bolha(txt('Aqui está, {nome} 👇') + botao('Abrir agora', true))
-      + nota('Se tocar em "Agora não": não recebe mais ofertas') + nota('Se não tocar em nada · 20 horas depois do acesso')
-      + bolha(txt(`{nome}, última mensagem sobre isso, prometo 😊\n\nConsegui um desconto no ${F.pack}: ${F.down}, de R$\u00a0${F.de} por R$\u00a0${F.por}.`) + botao('Ver com desconto', true), foto(F.downImg)) },
+    // nao viu a opcao 1: um lembrete urgente DELA; continuou sem ver, desiste e oferece a opcao 2 (nunca desconto do que a pessoa nao viu)
+    nao: { rot: 'Não abriu', html: () => nota('2 horas depois · lembrete da mesma opção 1')
+      + bolha(txt(`{nome}, você ainda não viu o que eu separei para você 👀\n\n${F.lemb}\n\n⏳ Só fica reservado por mais algumas horas. Depois disso eu não mando de novo.`) + botao('Quero ver agora') + botao('Não quero'), f.upsell_imagem)
+      + nota('Se tocar em "Quero ver agora"') + resp('Quero ver agora') + bolha(txt('Aqui está, {nome} 👇') + botao('Abrir agora', true))
+      + nota('Se tocar em "Não quero" ou não responder: desiste da opção 1')
+      + nota('20 horas depois do acesso · opção 2: ' + esc(F.up2.nome)) + bolha(txt(F.up2.msg.replace('uma última coisa', 'agora outra coisa')) + botao('Quero ver', true), foto(F.up2.img)) + nota('Fim do funil') },
     abriu: { rot: 'Abriu e não comprou', html: () => nota('1 hora depois do clique · não comprou') + bolha(txt(`{nome}, ainda dá tempo 😊\n\nConsegui uma condição melhor para você: ${F.down}, de R$\u00a0${F.de} por R$\u00a0${F.por}.`) + botao('Ver com desconto', true), foto(F.downImg))
       + nota('Não comprou: para aqui') },
     comprou: { rot: 'Comprou', html: () => nota('Comprou o upsell 1 ou o downsell · na hora') + bolha(txt(`Compra confirmada, {nome}! 🎉\n\nO acesso ao ${F.pack} vai para o e-mail da compra.`))
