@@ -133,6 +133,7 @@ function waVer(f) {
   const resp = (t) => `<div style="flex-shrink:0;align-self:flex-end;background:#d9fdd3;color:#111;border-radius:10px;padding:6px 9px;font-size:14px;box-shadow:0 1px 1px rgba(0,0,0,.15)">${esc(t)}</div>`;
   const nota = (t) => `<div style="flex-shrink:0;align-self:center;background:#fff8d6;color:#5b5326;border-radius:8px;padding:3px 10px;font-size:11.5px">${t}</div>`;
   const F = f.msg_upsell && f.upsell_url ? f.depois : null; // textos do banco: a previa mostra o que o envio manda
+  const U2 = F && F.up2; // produto pode nao ter upsell 2
   const up2 = (abertura) => bolha(txt(F.up2.msg.replace('{abertura}', abertura)) + botao(F.up2.botao || 'Quero ver', true), F.up2.imagem);
   const caminhos = F && {
     // nao viu a opcao 1: um lembrete urgente DELA; continuou sem ver, desiste e oferece a opcao 2 (nunca desconto do que a pessoa nao viu)
@@ -140,11 +141,11 @@ function waVer(f) {
       + bolha(txt(F.lembrete.msg) + botao('Quero ver agora') + botao('Não quero'), f.upsell_imagem)
       + nota('Se tocar em "Quero ver agora"') + resp('Quero ver agora') + bolha(txt('Aqui está, {nome} 👇') + botao('Abrir agora', true))
       + nota('Se tocar em "Não quero" ou não responder: desiste da opção 1')
-      + nota('20 horas depois do acesso · opção 2: ' + esc(F.up2.nome)) + up2('agora outra coisa') + nota('Fim do funil') },
+      + (U2 ? nota('20 horas depois do acesso · opção 2: ' + esc(U2.nome)) + up2('agora outra coisa') : '') + nota('Fim do funil') },
     abriu: { rot: 'Abriu e não comprou', html: () => nota('1 hora depois do clique · não comprou') + bolha(txt(F.downsell.msg) + botao(F.downsell.botao || 'Ver com desconto', true), F.downsell.imagem)
-      + nota('Não comprou · 20 horas depois do acesso · opção 2: ' + esc(F.up2.nome)) + up2('agora outra coisa') + nota('Fim do funil') },
+      + (U2 ? nota('Não comprou · 20 horas depois do acesso · opção 2: ' + esc(U2.nome)) + up2('agora outra coisa') : '') + nota('Fim do funil') },
     comprou: { rot: 'Comprou', html: () => nota('Comprou o upsell 1 ou o downsell · na hora') + bolha(txt(F.comprou))
-      + nota('10 minutos depois · upsell 2: ' + esc(F.up2.nome)) + up2('uma última coisa') + nota('Fim do funil') },
+      + (U2 ? nota('10 minutos depois · upsell 2: ' + esc(U2.nome)) + up2('uma última coisa') : '') + nota('Fim do funil') },
   };
   const bg = modal('Como o cliente vê · ' + f.nome, `<div id="wvChat" style="background:#efe7dd;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;max-height:58vh;overflow:auto">
       ${nota('Compra aprovada · sai na hora')}
